@@ -1,0 +1,43 @@
+// Гонка: решётка, отсчёт, круги, места, финиш. Тоже без графики.
+import { makeState, drive, collide, reset, DT } from './physics.js';
+import { makeDriver, think } from './driver.js';
+import { VEHICLES, COLORS } from './vehicles.js';
+import { LAPS } from './track.js';
+import { clamp, random, angle } from './math.js';
+
+export const LEVELS = { easy: { name: 'Прогулка', skill: [.8, .88] }, normal: { name: 'Гонка', skill: [.88, .96] }, hard: { name: 'Без жалости', skill: [.95, 1.01] } };
+const NAMES = ['Аня Т.', 'Глеб', 'Рита К.', 'Тимур', 'Женя', 'Марк Л.', 'Соня', 'Ильдар', 'Вера', 'Костя'];
+const COUNT = 3.6;
+
+export function makeRace({ track: T, vehicle = 'coupe', color, rivals = 7, laps = LAPS, level = 'normal', seed = 7, auto = false }) {
+  const rnd = random(seed), kinds = Object.keys(VEHICLES), deck = [...kinds, ...kinds].map(id => [rnd(), id]).sort((a, b) => a[0] - b[0]).map(q => q[1]), /* каждой модели поровну */ names = NAMES.slice().sort(() => rnd() - .5), list = [], [lo, hi] = LEVELS[level].skill, total = rivals + 1, place = Math.min(rivals, 5), free = COLORS.filter(c => c !== (color || VEHICLES[vehicle].color));
+  for (let i = 0; i < total; i++) {
+    const me = i === place, id = me ? vehicle : deck[i % deck.length], S = VEHICLES[id], s = -9 - i * 7.5, o = makeState(S, T, s, (i % 2 ? 1 : -1) * T.half * .42);
+    list.push({ id, me, name: me ? 'Вы' : names[i % names.length], color: me ? color || S.color : free[i % free.length], o, p: s, lap: 0, best: 0, last: 0, from: 0, times: [], done: 0, place: i + 1, wrong: 0, stuck: 0, driver: me && !auto ? null : makeDriver(T, S, { skill: me ? 1 : hi - (hi - lo) * (i / total) - rnd() * .02, seed: i * 13 + seed }) });
+  }
+  const R = { T, list, me: list[place], laps, total: laps * T.length, state: 'count', t: -COUNT, steps: 0, events: [], input: { steer: 0, throttle: 0, brake: 0, hand: 0, boost: false }, seed };
+  const tell = (kind, more) => R.events.push({ kind, ...more });
+
+  R.step = () => {
+    const dt = DT, was = R.t; R.t = ++R.steps * dt - COUNT; if (was < 0) { const b = Math.floor(R.t); if (R.t >= 0) { R.state = 'race'; tell('go'); } else if (b !== Math.floor(was)) tell('count', { n: -b }); }
+    const states = R.states ||= list.map(q => q.o);
+    for (const q of list) {
+      const o = q.o; o.hit = 0; if (o.safe > 0) o.safe -= dt; let I = q.driver ? think(q.driver, o, states, q.p - R.me.p, R.t, dt) : R.input;
+      if (R.t < 0) { I = { steer: 0, throttle: 0, brake: 0, hand: 0 }; o.rpm += (o.spec.idle + (q.me ? R.input.throttle : .5 + .4 * Math.sin(R.t * 5 + q.p)) * (o.spec.red - o.spec.idle) * .7 - o.rpm) * .06; q.p = -(T.length - o.s); continue; }
+      if (q.done && !q.driver) { q.driver = makeDriver(T, o.spec, { skill: .72 }); } if (q.done && q.driver) q.driver.skill = Math.min(q.driver.skill, .72);
+      // чужой хвост: в мешке за ним легче
+      let draft = 0; for (const e of states) { if (e === o) continue; const dx = e.x - o.x, dz = e.z - o.z, f = dx * Math.sin(o.h) + dz * Math.cos(o.h), l = Math.abs(dx * Math.cos(o.h) - dz * Math.sin(o.h)); if (f > 3 && f < 26 && l < 1.7) draft = Math.max(draft, (1 - f / 30) * clamp(o.u / 30)); } o.draft += (draft - o.draft) * .03;
+      const s0 = o.s, falling = o.fall > 0; drive(o, I, T, dt); if (!falling && o.fall > 0) tell('crash', { q }); if (o.land > .35 && !q.landed) tell('land', { q, power: o.land }); q.landed = o.land > .35;
+      let ds = o.s - s0; if (ds > T.length / 2) ds -= T.length; if (ds < -T.length / 2) ds += T.length; q.p += ds;
+      const lap = Math.floor(q.p / T.length); if (lap > q.lap && q.p > 0 && !q.done) { const time = R.t - q.from; q.lap = lap; q.last = time; q.times.push(time); q.best = q.best ? Math.min(q.best, time) : time; q.from = R.t; if (lap >= laps) { q.done = R.t; tell('finish', { q }); if (q.me) R.state = 'done'; } else tell('lap', { q, time }); }
+      const i = o.i, way = Math.cos(angle(o.h - Math.atan2(T.tx[i], T.tz[i]))); q.wrong = way < -.3 && o.u > 3 ? q.wrong + dt : 0; if (q.driver) { q.stuck = Math.abs(o.u) < 2 && !o.fall || way < 0 ? q.stuck + dt : 0; if (q.stuck > 2.5) { reset(o, T); q.stuck = 0; } }
+    }
+    if (R.t >= 0) for (let i = 0; i < states.length; i++) for (let j = 0; j < i; j++) collide(states[i], states[j]);
+    for (const q of list) if (q.o.hit > .08) tell('hit', { q, power: q.o.hit });
+    if (R.steps % 12 === 0) R.rank();
+  };
+  R.rank = () => { const L = R.order = list.slice().sort((a, b) => a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.p - a.p); L.forEach((q, i) => { q.place = i + 1; }); return L; };
+  R.reset = () => { if (R.state === 'race') reset(R.me.o, T); };
+  R.take = () => { const e = R.events; R.events = []; return e; };
+  R.rank(); return R;
+}

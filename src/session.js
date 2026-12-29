@@ -1,0 +1,71 @@
+// Один заезд: мир, машины, камера, частицы и гонка вместе. Экран и кнопки живут в ui, здесь их нет.
+import * as T3 from 'three';
+import { U, world as setWorld } from './render/gpu.js';
+import { makeTrack } from './game/track.js';
+import { makeRace } from './game/race.js';
+import { DT } from './game/physics.js';
+import { makeFleet } from './render/fleet.js';
+import { makeChase } from './render/chase.js';
+import { makeRain, makeGlows, makeCones, makeDots } from './render/particles.js';
+import { loadModel, rig } from './render/models.js';
+import * as surf from './render/surfaces.js';
+import { clamp } from './game/math.js';
+
+const tracks = new Map();
+export const trackOf = id => { if (!tracks.has(id)) tracks.set(id, makeTrack(id)); return tracks.get(id); };
+const BUILD = { city: () => import('./render/city.js').then(m => m.buildCity), forest: () => import('./render/forest.js').then(m => m.buildForest) };
+const PARKED = ['#3b4452', '#8a8d92', '#7a1a16', '#c8c4ba', '#1c2026', '#2e4a5c', '#b98a1c', '#40352c'];
+const breathe = () => new Promise(r => setTimeout(r));
+
+/** Мир трассы строится один раз и живёт, пока не выберут другую */
+let kept = null;
+async function worldOf(stage, id, progress) {
+  if (kept?.id === id) return kept;
+  if (kept) { kept.free(); kept = null; }
+  const T = trackOf(id), scene = stage.scene; setWorld(id === 'city' ? 'CITY' : 'SUN'); progress(.1, 'Прокладываем дорогу'); await breathe();
+  const build = await BUILD[id](); progress(.25, id === 'city' ? 'Зажигаем вывески' : 'Сажаем лес'); await breathe();
+  const W = await build(T, scene, { stage }), mat = surf.vehicle(), parked = [];
+  const dome = new T3.Mesh(new T3.SphereGeometry(900, 40, 24), surf.sky()); dome.frustumCulled = false; dome.renderOrder = 2; dome.layers.enable(1); dome.layers.enable(2); scene.add(dome);
+  // машины у тротуара: те же модели, самые простые уровни
+  if (W.parked?.length) for (const kind of ['coupe', 'hatch']) {
+    const m = await loadModel(kind);
+    for (const p of W.parked.filter(q => q.kind === kind)) {
+      const r = rig(m, mat, { color: PARKED[p.n], mask: 1 }); r.own.uGlow.value.set(0, 0, 0); r.root.position.set(p.x, .15, p.z); r.root.rotation.y = p.h; r.root.updateMatrixWorld(true);
+      r.root.traverse(o => { o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; }); W.group.add(r.root); parked.push(r);
+    }
+  }
+  if (id === 'city') W.mirror = { visible: true };
+  return kept = { id, T, W, dome, parked, free() { parked.forEach(r => r.free()); mat.dispose(); W.free(); scene.remove(dome); dome.geometry.dispose(); dome.material.dispose(); } };
+}
+function light(L, shadows) {
+  U.uSunD.value.set(...L.sunD).normalize();
+  for (const [k, v] of [['uSunC', L.sunC], ['uZen', L.zen], ['uHor', L.hor], ['uGnd', L.gnd], ['uFogC', L.fog]]) U[k].value.set(...v);
+  U.uFog.value.set(...L.air); U.uWet.value = L.wet; U.uRain.value = L.rain; U.uEnvK.value = 1; U.uReflK.value = 1; U.uShK.value = shadows ? 1 : 0;
+}
+
+/** show: гараж. Одна машина на старте, гонка стоит, камера ходит вокруг */
+export async function makeSession(stage, { track = 'city', show = false, progress = () => {}, ...opts }) {
+  const S = { track, time: 0, left: 0, show, free: false }, { T, W, dome, parked } = await worldOf(stage, track, progress), L = W.look, scene = stage.scene; S.T = T; S.world = W; stage.look = show ? { ...L, ev: L.ev * (L.garage || 1) } : L; light(L, W.shadows); if (show) U.uEnvK.value = L.garageK || 1;
+  progress(.6, 'Выкатываем технику'); await breathe();
+  const race = S.race = makeRace({ track: T, ...opts, ...(show ? { rivals: 0 } : {}) }), fleet = S.fleet = await makeFleet(scene, race, { hi: stage.q.lod === 0 }), chase = S.chase = makeChase(stage.camera), cull = new T3.Vector3(); let extras = [];
+  const dress = q => {
+    extras.forEach(e => e.free()); extras = []; S.rain = L.rain ? makeRain(scene, q.rain) : null; if (S.rain) extras.push(S.rain); if (W.glows?.length) extras.push(makeGlows(scene, W.glows)); if (q.cones && W.cones?.length) extras.push(makeCones(scene, W.cones));
+    S.dots = makeDots(scene, q.dots); extras.push(S.dots); if (W.quality) W.quality(q); if (q.lod === 0) loadModel(fleet.me.S.model, true);
+  };
+  dress(stage.q); stage.onQuality = dress; stage.focus = new T3.Vector3(); stage.fresh = 2; progress(.8, 'Греем двигатель'); await breathe();
+  /** Камера кругом: гараж и финиш */
+  S.orbit = show ? { a: .7, up: .95, dist: 5.6, look: .62, speed: .1, fov: 40 } : null;
+  const orbit = (o, dt) => { const q = S.orbit, C = stage.camera, h = o.h + q.a; q.a += q.speed * dt; C.position.set(o.x + Math.sin(h) * q.dist, o.y + q.up, o.z + Math.cos(h) * q.dist); C.up.set(0, 1, 0); C.fov = q.fov; C.lookAt(o.x, o.y + q.look, o.z); };
+  /** dt секунд прошло: досчитать физику и поставить всех по местам */
+  S.update = (dt, { back = false } = {}) => {
+    S.time += dt; let n = 0; if (!show) { S.left += dt; while (S.left >= DT && n++ < 30) { race.step(); S.left -= DT; } if (n >= 30) S.left = 0; } const o = race.me.o;
+    if (!S.free) { if (S.orbit) orbit(o, dt); else chase.update(o, Math.max(dt, 1e-4), { back, boost: o.boosting, count: race.t }); }
+    S.dots.update(dt); fleet.update(Math.max(dt, 1e-4), stage.camera, { T, dots: dt > 0 && !show ? S.dots : null, wet: L.wet > .5, night: track === 'city', detail: stage.q.lod === 0 }); stage.focus.set(o.x, o.y + .85, o.z);
+    for (const r of parked) { const d = cull.copy(r.root.position).distanceTo(stage.camera.position); r.root.visible = d < 190; if (d < 190) r.level(d < 30 ? 2 : 3); }
+    if (S.rain) S.rain.move.set(o.vx, o.vy, o.vz).multiplyScalar(S.free || S.orbit ? 0 : 1); stage.speed = S.orbit ? 0 : clamp((o.u - 22) / 50) + (o.boosting ? .35 : 0); stage.shutter = dt > 0 && !S.orbit ? .55 * Math.min(1, (1 / 60) / dt) : 0; if (W.update) W.update(S.time, stage.camera, o, S.dots, dt); dome.position.copy(stage.camera.position);
+  };
+  // первый проход собирает программы видеокарты, чтобы гонка не споткнулась на старте
+  S.warm = async () => { S.update(0); const R = stage.R; if (R.compileAsync) await R.compileAsync(scene, stage.camera).catch(() => {}); stage.fresh = 2; stage.render(0, W); progress(1, 'Поехали'); };
+  S.close = () => { extras.forEach(e => e.free()); fleet.free(); stage.onQuality = null; };
+  return S;
+}

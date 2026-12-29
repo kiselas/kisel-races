@@ -1,0 +1,46 @@
+// Мелкое и летучее: дождь, свечение огней, конусы света, брызги, дым, пыль, листья, искры.
+import * as T3 from 'three';
+import { U, material } from './gpu.js';
+import { hash } from '../game/math.js';
+
+const quad = () => { const g = new T3.InstancedBufferGeometry(); g.setAttribute('corner', new T3.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.boundingSphere = new T3.Sphere(new T3.Vector3(), 1e6); return g; };
+const add = (scene, g, m, order = 5) => { const o = new T3.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.layers.set(3); o.matrixAutoUpdate = false; scene.add(o); return o; };
+const GLOW = { side: T3.DoubleSide, transparent: true, depthWrite: false, blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneFactor, blendSrcAlpha: T3.ZeroFactor, blendDstAlpha: T3.OneFactor };
+
+export function makeRain(scene, count) {
+  const g = quad(), S = new Float32Array(count * 4); for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) S[i * 4 + k] = hash(i, k + 3); g.setAttribute('seed', new T3.InstancedBufferAttribute(S, 4)); g.instanceCount = count;
+  const m = material({ name: 'rain', uniforms: { uMove: { value: new T3.Vector3() } }, ...GLOW, vertex: `in vec2 corner;in vec4 seed;uniform vec3 uMove;out float vA;out vec2 vC;out vec3 vL;void main(){vec3 B=vec3(26.,15.,26.),v=vec3(1.4,-10.-3.*seed.w,.6);vec3 p=seed.xyz*B+v*uT;p=mod(p-cameraPosition+B*.5,B)-B*.5+cameraPosition;vec3 s=(v-uMove)*.022;vec3 d=normalize(p-cameraPosition),w=normalize(cross(s,d));float l=length(p-cameraPosition);float wd=max(.0021,l*.00075);vec3 q=p+s*corner.y*.5+w*corner.x*wd;vC=corner;vA=smoothstep(1.2,3.5,l)*smoothstep(13.,8.,l)*step(.05,q.y)*min(1.,.0021/wd+.35);
+vL=vec3(.012,.014,.02)+uHor*.35;
+#ifdef CITY
+vL+=lamps(p.xz)*.24;
+#endif
+vL+=beams(p,vec3(0.,1.,0.),1.)*.32;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`, fragment: `in float vA;in vec2 vC;in vec3 vL;void main(){frag=vec4(vL*vA*(1.-abs(vC.x))*(1.-vC.y*vC.y),1.);}` });
+  const o = add(scene, g, m, 9); return { mesh: o, move: m.uniforms.uMove.value, free() { scene.remove(o); g.dispose(); m.dispose(); } };
+}
+export function makeGlows(scene, list) {
+  const g = quad(), P = [], C = [], c = new T3.Color(); for (const q of list) { P.push(q.x, q.y, q.z, q.r); c.set(q.c); C.push(c.r * q.k, c.g * q.k, c.b * q.k, q.lamp ? 1 : 0); } g.setAttribute('at', new T3.InstancedBufferAttribute(new Float32Array(P), 4)); g.setAttribute('tint', new T3.InstancedBufferAttribute(new Float32Array(C), 4)); g.instanceCount = list.length;
+  const m = material({ name: 'glow', ...GLOW, vertex: `in vec2 corner;in vec4 at,tint;out vec2 vC;out vec3 vT;void main(){vec3 d=at.xyz-cameraPosition;float l=length(d);vec4 p=viewMatrix*vec4(at.xyz-d/l*min(1.2,l*.3),1.);p.xy+=corner*at.w*(1.+l*.006);vC=corner;vT=tint.rgb*exp(-l*uFog.x*1.4)*smoothstep(1.5,7.,l);gl_Position=projectionMatrix*p;}`, fragment: `in vec2 vC;in vec3 vT;void main(){float r=length(vC);if(r>1.)discard;float k=1.-r;frag=vec4(vT*(k*k*.5+pow(k,7.)*1.6),1.);}` });
+  const o = add(scene, g, m, 6); o.layers.enable(1); return { mesh: o, free() { scene.remove(o); g.dispose(); m.dispose(); } };
+}
+export function makeCones(scene, list) {
+  const g = new T3.InstancedBufferGeometry(), P = [], I = [], n = 20; for (let i = 0; i <= n; i++) { const a = i / n * 6.28318; P.push(Math.cos(a), 0, Math.sin(a), Math.cos(a), 1, Math.sin(a)); if (i < n) { const k = i * 2; I.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); } } g.setAttribute('position', new T3.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); g.boundingSphere = new T3.Sphere(new T3.Vector3(), 1e6); const A = [], C = [], c = new T3.Color(); for (const q of list) { A.push(q.x, q.y, q.z); c.set(q.c); C.push(c.r, c.g, c.b); } g.setAttribute('at', new T3.InstancedBufferAttribute(new Float32Array(A), 3)); g.setAttribute('tint', new T3.InstancedBufferAttribute(new Float32Array(C), 3)); g.instanceCount = list.length;
+  const m = material({ name: 'cone', ...GLOW, side: T3.DoubleSide, vertex: `in vec3 position,at,tint;out vec3 vP,vT,vN;out float vH;void main(){float r=mix(.18,4.6,position.y);vP=at+vec3(position.x*r,-position.y*8.5,position.z*r);vN=normalize(vec3(position.x,.5,position.z));vH=position.y;vT=tint;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, fragment: `in vec3 vP,vT,vN;in float vH;void main(){vec3 v=cameraPosition-vP;float l=length(v);float e=pow(sat(abs(dot(normalize(vN),v/l))),2.2);float k=e*pow(sat(1.-vH),1.6)*exp(-l*uFog.x*1.2)*smoothstep(2.,9.,l);k*=.7+.6*nz(vP.xy*.05+vec2(uT*.02,uT*.35));frag=vec4(vT*k*.085,1.);}` });
+  const o = add(scene, g, m, 5); return { mesh: o, free() { scene.remove(o); g.dispose(); m.dispose(); } };
+}
+/** Живые частицы: место и скорость считает процессор, рисует один вызов. Вид: 0 брызги, 1 дым, 2 пыль, 3 искра, 4 лист */
+export function makeDots(scene, max) {
+  const g = quad(), at = new Float32Array(max * 4), more = new Float32Array(max * 4), A = new T3.InstancedBufferAttribute(at, 4).setUsage(T3.DynamicDrawUsage), M = new T3.InstancedBufferAttribute(more, 4).setUsage(T3.DynamicDrawUsage); g.setAttribute('at', A); g.setAttribute('more', M); g.instanceCount = 0;
+  const m = material({ name: 'dots', transparent: true, depthWrite: false, blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneMinusSrcAlphaFactor, blendSrcAlpha: T3.ZeroFactor, blendDstAlpha: T3.OneFactor, vertex: `in vec2 corner;in vec4 at,more;out vec2 vC;out vec3 vL;out float vA;flat out float vK,vS;void main(){float a=more.z*6.28+more.x*more.w;vec2 c=vec2(corner.x*cos(a)-corner.y*sin(a),corner.x*sin(a)+corner.y*cos(a));if(more.y>3.5)c.y*=.35+.65*abs(sin(uT*7.+more.z*40.));vec4 p=viewMatrix*vec4(at.xyz,1.);p.xy+=c*at.w;vC=corner;vK=more.y;vS=more.z;vA=more.x;vL=mix(uHor,uZen,.4)*1.1;
+#ifdef CITY
+vL+=lamps(at.xz)*.55;
+#endif
+#ifdef SUN
+vL+=uSunC*(.1+.22*pow(max(dot(normalize(at.xyz-cameraPosition),uSunD),0.),6.));
+#endif
+vL+=beams(at.xyz,vec3(0.,1.,0.),1.)*.5;for(int i=0;i<CARN;i++){vec2 d=at.xz-uCar[i].xy+uCar[i].zw*uCar2[i].y;vL+=vec3(1.,.04,.02)*uCar2[i].z*.5/(1.+dot(d,d)*2.);}gl_Position=projectionMatrix*p;}`,
+    fragment: `in vec2 vC;in vec3 vL;in float vA;flat in float vK,vS;void main(){float r=length(vC);if(vK>3.5){float w=smoothstep(.52,.4,abs(vC.x)+.45*vC.y*vC.y);if(w<.1||r>1.)discard;vec3 c=mix(vec3(.75,.4,.04),vec3(.6,.13,.03),fract(vS*7.));frag=vec4(c*vL*w,w);return;}if(r>1.)discard;if(vK>2.5){frag=vec4(vec3(1.,.55,.18)*(1.-r)*14.*vA,0.);return;}float k=1.-r;k*=k;float n=.55+.9*nz(vC*.11+vS*7.);float a=vK<.5?.3:vK<1.5?.34:.4;vec3 c=vK<.5?vec3(.85,.9,1.):vK<1.5?vec3(.75):vec3(.5,.38,.26);a*=k*n*vA;frag=vec4(c*vL*a,a*(vK<.5?.45:.8));}` });
+  const o = add(scene, g, m, 8), L = []; let seed = 1; return { mesh: o, list: L,
+    emit(kind, x, y, z, vx, vy, vz, size, life, grow = 1) { if (L.length >= max) L.shift(); L.push({ kind, x, y, z, vx, vy, vz, size, life, age: 0, grow, r: hash(seed++, 9) }); },
+    update(dt) { let n = 0; for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; p.age += dt; if (p.age >= p.life) { L.splice(i, 1); continue; } const k = p.kind; p.vy -= (k === 0 ? 5 : k === 3 ? 14 : k === 4 ? 1.4 : -.5) * dt; const f = Math.exp(-(k === 3 ? .6 : k === 4 ? 1.6 : 2.4) * dt); p.vx *= f; p.vz *= f; if (k !== 3) p.vy *= f; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (k === 3 && p.y < .02) { p.y = .02; p.vy *= -.35; } } for (const p of L) { const q = p.age / p.life, i = n * 4; at[i] = p.x; at[i + 1] = p.y; at[i + 2] = p.z; at[i + 3] = p.size * (1 + p.grow * q); more[i] = p.kind === 4 ? 1 : Math.min(1, q * 8) * (1 - q); more[i + 1] = p.kind; more[i + 2] = p.r; more[i + 3] = p.kind === 4 ? 9 : 1.2; n++; } g.instanceCount = n; A.needsUpdate = true; M.needsUpdate = true; o.visible = n > 0; },
+    free() { scene.remove(o); g.dispose(); m.dispose(); } };
+}

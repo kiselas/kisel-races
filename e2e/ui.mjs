@@ -1,0 +1,7 @@
+// Снимки экранов: гараж, гонка, пауза, итоги. node e2e/ui.mjs <размер> <качество> [touch]
+import { open } from './browser.mjs'; import fs from 'node:fs';
+const [w, h] = (process.argv[2] || '1600x900').split('x').map(Number), q = process.argv[3] || 'high', touch = process.argv[4] ? '&touch' : '', tag = process.argv[5] || `${w}`, b = await open({ query: `?q=${q}&laps=1&auto&seed=5${touch}&track=${process.env.TRACK || 'city'}`, width: w, height: h }), p = b.page; fs.mkdirSync('shots', { recursive: true });
+const shot = async n => { await p.screenshot({ path: `shots/${tag}-${n}.png` }); console.log(n, p.errors.length ? [...new Set(p.errors)].slice(0, 3).join(' | ').slice(0, 900) : 'ок'); };
+await p.waitForFunction(() => window.game?.up, null, { timeout: 40000 }).catch(() => {}); await p.waitForTimeout(700); await shot('garage');
+await p.click('.garage .go'); await p.waitForFunction(() => game.state === 'race', null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(1300); await shot('count'); await p.waitForTimeout(9000); await shot('race'); await p.keyboard.press('Escape'); await p.waitForTimeout(300); await shot('pause'); await p.keyboard.press('Escape');
+await p.evaluate(() => { const r = game.race; while (r.state !== 'done') r.step(); }); await p.waitForFunction(() => game.state === 'done', null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(1500); await shot('finish'); console.log(await p.evaluate(() => JSON.stringify({ mid: game.mid, scale: stage.scale, frames: game.frames, level: stage.level }))); await b.close();

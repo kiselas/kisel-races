@@ -42,7 +42,7 @@ export function makeRace({ track: T, vehicle = 'coupe', color, rivals = 7, laps 
       const i = o.i, way = Math.cos(angle(o.h - Math.atan2(T.tx[i], T.tz[i]))); q.wrong = way < -.3 && o.u > 3 ? q.wrong + dt : 0; if (q.driver) { q.stuck = Math.abs(o.u) < 2 && !o.fall || way < 0 ? q.stuck + dt : 0; if (q.stuck > 2.5) { reset(o, T); q.stuck = 0; } }
     }
     if (R.t >= 0) for (let i = 0; i < states.length; i++) for (let j = 0; j < i; j++) collide(states[i], states[j], bang);
-    if (R.props.list.length) { R.props.step(flows ? [...states, ...R.traffic.states] : states, R.me.o); for (const e of R.props.take()) { if (e.by === R.me.o) R.style.prop(e); tell('prop', { ...e, kind: 'prop', mine: e.by === R.me.o }); } } if (flows) for (const e of R.traffic.take()) tell('smash', { ...e, kind: 'smash', mine: e.by === R.me.o });
+    if (R.props.list.length) { R.props.step(flows ? [...states, ...R.traffic.states] : states, R.me.o); for (const e of R.props.take()) { if (e.by === R.me.o) R.style.prop(e); tell('prop', { ...e, kind: 'prop', mine: e.by === R.me.o }); } } if (flows) for (const e of R.traffic.take()) { tell('smash', { ...e, kind: 'smash', mine: e.by === R.me.o }); if (R.props.list.length && e.power > .3) { const o = e.o, at = { x: (o.x + e.by.x) / 2, y: o.y + .5, z: (o.z + e.by.z) / 2, i: o.i }; if (e.power > .5 && !o.bare) { o.bare = true; R.props.spill('bumper', 1, at, e.by.vx, e.by.vz); } R.props.spill('hub', e.power > .6 ? 2 : 1, at, e.by.vx, e.by.vz); R.props.spill('pane', 3 + e.power * 5 | 0, at, e.by.vx, e.by.vz); } }
     if (R.t >= 0) { drifting(R.me, dt); R.style.step(dt); }
     for (const q of list) if (q.o.hit > .08) tell('hit', { q, power: q.o.hit });
     if (R.steps % 12 === 0) R.rank();

@@ -4,10 +4,10 @@ import { U, noiseTexture, screen, setDefines } from './gpu.js';
 import { clamp } from '../game/math.js';
 
 export const QUALITY = {
-  low: { name: 'Низкая', lines: 720, floor: .55, msaa: 0, refl: .4, taps: 5, ao: 0, cube: 64, faces: 1, cubeEvery: 2, shadow: 1024, far: 0, bloom: 4, blur: 0, vol: 0, rain: 1400, cones: false, detail: 0, heads: 1, cars: 3, rings: 1, shq: 1, lod: 1, trees: .55, grass: .25, dots: 160, lens: 0 },
-  medium: { name: 'Средняя', lines: 900, floor: .6, msaa: 0, refl: .5, taps: 7, ao: 6, cube: 128, faces: 2, cubeEvery: 1, shadow: 1536, far: 1024, bloom: 5, blur: 6, vol: 0, rain: 3000, cones: true, detail: 0, heads: 2, cars: 5, rings: 2, shq: 1, lod: 1, trees: .8, grass: .5, dots: 260, lens: 0 },
-  high: { name: 'Высокая', lines: 1080, floor: .7, msaa: 4, refl: .5, taps: 11, ao: 9, cube: 256, faces: 3, cubeEvery: 1, shadow: 2048, far: 1536, bloom: 6, blur: 10, vol: 14, rain: 6000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: .8, dots: 420, lens: 1 },
-  ultra: { name: 'Предел', lines: 2160, floor: 1, msaa: 4, refl: .75, taps: 15, ao: 14, cube: 256, faces: 6, cubeEvery: 1, shadow: 3072, far: 2048, bloom: 6, blur: 16, vol: 26, rain: 9000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: 1, dots: 600, lens: 1 },
+  low: { name: 'Низкая', lines: 720, floor: .55, msaa: 0, refl: .4, taps: 5, ao: 0, cube: 64, faces: 1, cubeEvery: 2, shadow: 1024, far: 0, bloom: 4, blur: 0, vol: 0, rain: 1400, cones: false, detail: 0, heads: 1, cars: 3, rings: 1, shq: 1, lod: 1, trees: .55, grass: .25, dots: 200, fans: .4, lens: 0 },
+  medium: { name: 'Средняя', lines: 900, floor: .6, msaa: 0, refl: .5, taps: 7, ao: 6, cube: 128, faces: 2, cubeEvery: 1, shadow: 1536, far: 1024, bloom: 5, blur: 6, vol: 0, rain: 3000, cones: true, detail: 0, heads: 2, cars: 5, rings: 2, shq: 1, lod: 1, trees: .8, grass: .5, dots: 340, fans: .7, lens: 0 },
+  high: { name: 'Высокая', lines: 1080, floor: .7, msaa: 4, refl: .5, taps: 11, ao: 9, cube: 256, faces: 3, cubeEvery: 1, shadow: 2048, far: 1536, bloom: 6, blur: 10, vol: 14, rain: 6000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: .8, dots: 620, fans: 1, lens: 1 },
+  ultra: { name: 'Предел', lines: 2160, floor: 1, msaa: 4, refl: .75, taps: 15, ao: 14, cube: 256, faces: 6, cubeEvery: 1, shadow: 3072, far: 2048, bloom: 6, blur: 16, vol: 26, rain: 9000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: 1, dots: 900, fans: 1, lens: 1 },
 };
 const HALF = { type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false };
 const HALTON = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889]];

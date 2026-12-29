@@ -163,3 +163,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+== Музыка ==
+Пять петель в папке audio сгенерированы для этой игры моделью ACE-Step 1.5
+(https://github.com/ace-step/ACE-Step-1.5, лицензия MIT). Сама модель с игрой не поставляется.

@@ -9,6 +9,7 @@ import { makeChase } from './render/chase.js';
 import { makeRain, makeGlows, makeCones, makeDots, makeMarks } from './render/particles.js';
 import { loadModel, rig } from './render/models.js';
 import { makeThings } from './render/things.js';
+import { makeFans } from './render/fans.js';
 import * as surf from './render/surfaces.js';
 import { clamp } from './game/math.js';
 
@@ -41,7 +42,7 @@ async function worldOf(stage, id, progress) {
 function light(L, shadows) {
   U.uSunD.value.set(...L.sunD).normalize();
   for (const [k, v] of [['uSunC', L.sunC], ['uZen', L.zen], ['uHor', L.hor], ['uGnd', L.gnd], ['uFogC', L.fog]]) U[k].value.set(...v);
-  U.uFog.value.set(...L.air); U.uWet.value = L.wet; U.uRain.value = L.rain; U.uEnvK.value = 1; U.uReflK.value = 1; U.uShK.value = shadows ? 1 : 0;
+  U.uFog.value.set(...L.air); U.uMist.value.set(...(L.mist || [0, 0, 1, 0])); U.uBolt.value.w = 0; U.uWet.value = L.wet; U.uRain.value = L.rain; U.uEnvK.value = 1; U.uReflK.value = 1; U.uShK.value = shadows ? 1 : 0;
 }
 
 /** show: гараж. Одна машина на старте, гонка стоит, камера ходит вокруг */
@@ -51,7 +52,7 @@ export async function makeSession(stage, { track = 'city', show = false, progres
   const race = S.race = makeRace({ track: T, ...opts, ...(show ? { rivals: 0 } : {}) }), fleet = S.fleet = await makeFleet(scene, race, { hi: stage.q.lod === 0 }), things = S.things = makeThings(scene, race.props), chase = S.chase = makeChase(stage.camera), cull = new T3.Vector3(); let extras = [];
   const dress = q => {
     extras.forEach(e => e.free()); extras = []; S.rain = L.rain ? makeRain(scene, q.rain) : null; if (S.rain) extras.push(S.rain); if (W.glows?.length) extras.push(makeGlows(scene, W.glows)); if (q.cones && W.cones?.length) extras.push(makeCones(scene, W.cones));
-    S.dots = makeDots(scene, q.dots); extras.push(S.dots); if (!show) extras.push(fleet.marks = makeMarks(scene, q.lod ? 500 : 1400)); if (W.quality) W.quality(q); if (q.lod === 0) loadModel(fleet.me.S.model, true);
+    S.dots = makeDots(scene, q.dots); extras.push(S.dots); extras.push(S.fans = makeFans(scene, T, q.fans)); if (!show) extras.push(fleet.marks = makeMarks(scene, q.lod ? 500 : 1400)); if (W.quality) W.quality(q); if (q.lod === 0) loadModel(fleet.me.S.model, true);
   };
   dress(stage.q); stage.onQuality = dress; stage.mine = fleet.me.r.body; stage.was = {}; stage.focus = new T3.Vector3(); stage.fresh = 2; progress(.8, 'Греем двигатель'); await breathe();
   /** Камера кругом: гараж и финиш */
@@ -61,13 +62,20 @@ export async function makeSession(stage, { track = 'city', show = false, progres
   S.update = (dt, { back = false } = {}) => {
     S.time += dt; let n = 0; if (!show) { S.left += dt; while (S.left >= DT && n++ < 30) { race.step(); S.left -= DT; } if (n >= 30) S.left = 0; } const o = race.me.o;
     if (!S.free) { if (S.orbit) orbit(o, dt); else chase.update(o, Math.max(dt, 1e-4), { back, boost: o.boosting, count: race.t }); }
-    S.dots.update(dt); fleet.update(Math.max(dt, 1e-4), stage.camera, { T, dots: dt > 0 && !show ? S.dots : null, wet: L.wet > .5, night: track === 'city', detail: stage.q.lod === 0 }); things.update(stage.camera); stage.focus.set(o.x, o.y + .85, o.z);
+    S.dots.update(dt); fleet.update(Math.max(dt, 1e-4), stage.camera, { T, dots: dt > 0 && !show ? S.dots : null, wet: L.wet > .5, night: track === 'city', detail: stage.q.lod === 0 }); things.update(stage.camera); S.fans.update(stage.camera, o); weather(dt, o); stage.focus.set(o.x, o.y + .85, o.z);
     for (const r of parked) { const d = cull.copy(r.root.position).distanceTo(stage.camera.position); r.root.visible = d < 190; if (d < 190) r.level(d < 30 ? 2 : 3); }
     if (S.rain) S.rain.move.set(o.vx, o.vy, o.vz).multiplyScalar(S.free || S.orbit ? 0 : 1); stage.speed = S.orbit ? 0 : clamp((o.u - 22) / 50) + (o.boosting ? .35 : 0); stage.shutter = dt > 0 && !S.orbit ? .55 * Math.min(1, (1 / 60) / dt) : 0; if (W.update) W.update(S.time, stage.camera, o, S.dots, dt); dome.position.copy(stage.camera.position);
   };
+  /** Зарница раз в полминуты: небо мягко светлеет, гром приходит позже. И пар из решёток у тротуара */
+  let bolt = 0, wait = 14, puff = 0, thunder = 0; const vents = L.bolt ? Array.from({ length: 16 }, (_, i) => { const s = (i + .5) / 16 * T.length, p = T.point(s, (i % 2 ? 1 : -1) * (T.wall - .7)); return Math.abs(p.k) < .01 && !(p.z > 290 && p.z < 398) ? p : null; }).filter(Boolean) : [];
+  const weather = (dt, o) => {
+    if (!L.bolt || !dt) return; wait -= dt; if (wait < 0) { wait = 24 + Math.random() * 22; bolt = 1; thunder = 1.3 + Math.random() * 1.6; const a = Math.random() * 6.283; U.uBolt.value.set(Math.sin(a), 0, Math.cos(a), 0); } bolt = Math.max(0, bolt - dt * 1.5); const k = U.uBolt.value.w = bolt * bolt * (3 - 2 * bolt) * Math.min(1, (1 - bolt) * 9);
+    U.uZen.value.set(...L.zen).addScalar(k * .012); U.uHor.value.set(...L.hor).addScalar(k * .016); if (thunder > 0 && (thunder -= dt) <= 0) race.events.push({ kind: 'thunder' });
+    puff += dt * 7; if (puff > 1) { puff = 0; for (const v of vents) { const d = Math.hypot(v.x - o.x, v.z - o.z); if (d < 65 && Math.random() < .8) S.dots.emit(1, v.x + (Math.random() - .5) * .5, .15, v.z + (Math.random() - .5) * .5, .5 + Math.random() * .4, 1.3 + Math.random() * .5, .3, .4, 2.4 + Math.random(), 4.4); } }
+  };
   const R = Math.random, spray = (n, kind, x, y, z, vx, vz, wide, up, size, life, grow) => { for (let i = 0; i < n; i++) S.dots.emit(kind, x + (R() - .5) * .6, y + (R() - .3) * .4, z + (R() - .5) * .6, vx + (R() - .5) * wide, up * (.4 + R()), vz + (R() - .5) * wide, size * (.6 + R() * .8), life * (.6 + R() * .7), grow); };
   /** Пыль, щепа и солома от сбитого */
-  S.burst = e => { const o = e.by; if (Math.hypot(e.x - stage.camera.position.x, e.z - stage.camera.position.z) > 70) return; if (e.broken) spray(e.what === 'bale' ? 9 : 5, 2, e.x, e.y, e.z, o.vx * .4, o.vz * .4, 4, 1.6, .4, 1, 3.4); if (e.what === 'bale') spray(16, 4, e.x, e.y, e.z, o.vx * .5, o.vz * .5, 7, 3.4, .06, 1.8, 0); if (e.what === 'barrel' || e.what === 'barrier') spray(6, 0, e.x, e.y, e.z, o.vx * .4, o.vz * .4, 3, 2, .22, .7, 2.6); };
+  S.burst = e => { const o = e.by; if (Math.hypot(e.x - stage.camera.position.x, e.z - stage.camera.position.z) > 70) return; const wet = e.what === 'melon' || e.what === 'pumpkin'; if (e.broken && !wet && e.what !== 'mirror') spray(e.what === 'bale' ? 9 : 5, 2, e.x, e.y, e.z, o.vx * .4, o.vz * .4, 4, 1.6, .4, 1, 3.4); if (e.what === 'bale') spray(16, 4, e.x, e.y, e.z, o.vx * .5, o.vz * .5, 7, 3.4, .06, 1.8, 0); if (e.broken && wet) spray(2, 0, e.x, e.y, e.z, o.vx * .4, o.vz * .4, 5, 2.6, .1, .5, 1.4); if (e.broken && e.what === 'mirror') spray(8, 3, e.x, e.y, e.z, o.vx * .4, o.vz * .4, 6, 3, .02, .4, 0); if (e.what === 'barrel' || e.what === 'barrier') spray(6, 0, e.x, e.y, e.z, o.vx * .4, o.vz * .4, 3, 2, .22, .7, 2.6); };
   /** Осколки и искры от столкновения с чужой машиной */
   S.shards = e => { const a = e.o, b = e.by, x = (a.x + b.x) / 2, z = (a.z + b.z) / 2; if (Math.hypot(x - stage.camera.position.x, z - stage.camera.position.z) > 90) return; const n = 6 + e.power * 26 | 0; spray(n, 3, x, a.y + .6, z, b.vx * .5, b.vz * .5, 9, 4.5, .035, .55, 0); spray(4 + e.power * 6 | 0, 1, x, a.y + .5, z, b.vx * .3, b.vz * .3, 3, 1.2, .5, 1.1, 3.6); };
   // первый проход собирает программы видеокарты, чтобы гонка не споткнулась на старте

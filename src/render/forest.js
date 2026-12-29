@@ -70,6 +70,6 @@ export function buildForest(T, scene, { stage }) {
     if (dots && dt > 0) { wait += dt * 7; while (wait > 1) { wait--; const f = 8 + Math.random() * 26, s = (Math.random() - .5) * 26, h = o.h, x = o.x + Math.sin(h) * f + Math.cos(h) * s, z = o.z + Math.cos(h) * f - Math.sin(h) * s; dots.emit(4, x, o.y + 3 + Math.random() * 6, z, Math.random() - .5, -.7, Math.random() - .5, .05 + Math.random() * .035, 4, 0); } }
   };
   W.trees = trees.length; W.free = () => { G.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); trash.forEach(o => o.dispose?.()); shots.forEach(s => s.dispose()); W.shadows.free(); W.rays.free(); scene.remove(G); };
-  W.look = { sunD: SUN, sunC: [9, 5.8, 3.1], zen: [.5, .72, 1.18], hor: [1.2, 1.04, .86], gnd: [.4, .3, .18], fog: [.5, .46, .41], air: [.0034, .018, .1, 0], ev: .58, garage: 1, garageK: 1, wet: 0, rain: 0, bloom: .75, grade: 'day' };
+  W.look = { sunD: SUN, sunC: [9, 5.8, 3.1], zen: [.5, .72, 1.18], hor: [1.2, 1.04, .86], gnd: [.4, .3, .18], fog: [.5, .46, .41], air: [.0034, .018, .1, 0], mist: [.016, 9, .22, .55], ev: .58, garage: 1, garageK: 1, wet: 0, rain: 0, bloom: .75, grade: 'day' };
   return W;
 }

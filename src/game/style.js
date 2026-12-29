@@ -25,7 +25,7 @@ export function makeStyle(R, tell) {
   const bank = () => { const got = Math.round(S.pot * S.mult); S.sum += got; st.combo = S.best = Math.max(S.best, got); if (got > 250) tell('bank', { points: got, mult: S.mult }); clear(); };
   const burn = () => { const lost = Math.round(S.pot * S.mult); if (lost > 150) tell('burn', { points: lost }); clear(); S.against.on = false; S.against.metres = 0; off = .8; };
   S.slide = (points, metres) => { st.slide += metres; S.add(points, `Занос ${metres} м`, metres > 45 ? 2 : 1, .08); };
-  S.prop = e => { if (!e.points) return; st.props++; heap++; heapT = .8; S.add(e.points, heap > 1 ? `Сбито ${heap}` : `Сбит ${e.name}`, heap % 6 === 1 ? 1 : 0, .008); };
+  S.prop = e => { if (!e.points) return; st.props++; heap++; heapT = .8; S.add(e.points, heap > 1 ? `Сбито ${heap}` : e.said || `Сбит ${e.name}`, heap % 6 === 1 ? 1 : 0, .008); };
   S.step = dt => {
     const o = R.me.o, u = Math.hypot(o.vx, o.vz), T = R.traffic; if (R.me.done) { if (S.pot) bank(); return; } if (off > 0) off -= dt; if (passT > 0) passT -= dt; if (heapT > 0 && (heapT -= dt) <= 0) heap = 0; if (o.hit > .12 || o.fall) burn();
     // мимо чужих машин

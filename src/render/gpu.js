@@ -8,6 +8,7 @@ const v3 = (x = 0, y = 0, z = 0) => ({ value: new T3.Vector3(x, y, z) }), v4 = (
 /** Данные кадра: одна и та же ссылка лежит во всех материалах */
 export const U = {
   uT: f(0), uPass: f(0), uFrame: f(0), uWet: f(0), uRain: f(0), uRes: { value: new T3.Vector2(1, 1) }, uEye: v3(), // uEye: глаз игрока, даже когда рисуется тень
+  uMist: v4(0, 0, 1, 0), uBolt: v4(0, 0, 1, 0), // uMist: густота у земли, высота низины, спад, клочья. uBolt: откуда зарница и сила
   uSunD: v3(0, 1, 0), uSunC: v3(), uZen: v3(), uHor: v3(), uGnd: v3(), uFogC: v3(), uFog: v4(0, 0, 0, 0), // густота, спад по высоте, свечение к солнцу, свечение от огней
   tNoise: f(null), tLight: f(null), uLightR: v4(0, 0, 1, 1), tEnv: f(null), uEnvK: f(1), tRefl: f(null), uReflM: { value: new T3.Matrix4() }, uReflK: f(0),
   uCar: list(CARS, T3.Vector4), uCar2: list(CARS, T3.Vector4), uHeadP: list(HEADS, T3.Vector4), uHeadD: list(HEADS, T3.Vector4),
@@ -29,7 +30,7 @@ export const COMMON = `
 precision highp float;precision highp int;precision highp sampler2DShadow;
 #define PI 3.14159265
 uniform float uFrame,uT,uWet,uRain,uEnvK,uReflK,uShK;uniform int uPass;uniform vec2 uRes;
-uniform vec3 uSunD,uSunC,uZen,uHor,uGnd,uFogC,cameraPosition,uEye;uniform vec4 uFog,uLightR;
+uniform vec3 uSunD,uSunC,uZen,uHor,uGnd,uFogC,cameraPosition,uEye;uniform vec4 uFog,uLightR,uMist,uBolt;
 uniform sampler2D tNoise,tLight;uniform samplerCube tEnv;
 uniform vec4 uCar[${CARS}],uCar2[${CARS}],uHeadP[${HEADS}],uHeadD[${HEADS}];
 float sat(float x){return clamp(x,0.,1.);}
@@ -45,7 +46,7 @@ vec3 lamps(vec2 p){return texture(tLight,(p-uLightR.xy)*uLightR.zw).rgb;}
 /* небо без облаков: им же светит воздух */
 vec3 air(vec3 d){float y=max(d.y,0.),m=max(dot(d,uSunD),0.);vec3 c=mix(uHor,uZen,1.-pow(1.-y,3.));c+=uSunC*uFog.z*(.09*pow(m,6.)+.16*pow(m,48.))*exp(-y*3.);return mix(c,uGnd,smoothstep(0.,-.08,d.y)*.6);}
 /* туман с высотой: у земли гуще */
-vec3 fogged(vec3 c,vec3 p){vec3 v=p-cameraPosition;float l=length(v),a=uFog.y,dy=v.y;float k=abs(dy*a)>1e-3?(1.-exp(-dy*a))/(dy*a):1.;float t=1.-exp(-uFog.x*l*exp(-max(cameraPosition.y,0.)*a)*k);
+vec3 fogged(vec3 c,vec3 p){vec3 v=p-cameraPosition;float l=length(v),a=uFog.y,dy=v.y;float k=abs(dy*a)>1e-3?(1.-exp(-dy*a))/(dy*a):1.;float u=uFog.x*l*exp(-max(cameraPosition.y,0.)*a)*k;/* клочья медленно плывут, в низинах туман лежит слоем */vec2 q=mix(cameraPosition.xz,p.xz,.6);float w=nz(q*.0055+uT*vec2(.0016,.0009));u*=1.+uMist.w*(w-.5)*2.2;float hc=exp(-max(cameraPosition.y-uMist.y,0.)*uMist.z),hp=exp(-max(p.y-uMist.y,0.)*uMist.z);u+=uMist.x*min(l,160.)*mix(hc,hp,.65)*smoothstep(6.,45.,l)*sat(w*2.4-.55);float t=1.-exp(-u);
 vec3 d=v/max(l,1e-3),f=uFogC;f+=uSunC*uFog.z*(.1*pow(max(dot(d,uSunD),0.),5.)+.22*pow(max(dot(d,uSunD),0.),36.));
 #ifdef CITY
 f+=lamps(mix(cameraPosition.xz,p.xz,.72))*uFog.w*exp(-max(p.y-6.,0.)*.09);

@@ -14,9 +14,12 @@ export const PROPS = {
   crate: { half: [.4, .4, .4], mass: 24, points: 20, crack: 8, into: 'plank', name: 'ящик' },
   barrel: { half: [.29, .44, .29], mass: 26, points: 20, name: 'бочонок' },
   bale: { half: [.5, .38, .72], mass: 70, points: 30, crack: 11, into: 'straw', name: 'тюк сена' },
+  melon: { half: [.17, .17, .17], mass: 7, points: 15, crack: 5, into: 'rind', n: 4, round: true, name: 'арбуз' },
+  pumpkin: { half: [.24, .19, .24], mass: 7, points: 15, crack: 5, into: 'slab', n: 4, round: true, name: 'тыква', said: 'Сбита тыква' },
+  mirror: { half: [.8, .95, .22], mass: 34, points: 60, crack: 3, into: 'pane', n: 14, name: 'зеркало', said: 'Сбито зеркало' },
 };
-export const SHARDS = { flap: { half: [.28, .012, .24] }, plank: { half: [.055, .014, .39] }, straw: { half: [.16, .07, .2] } };
-export const POOL = 90;
+export const SHARDS = { flap: { half: [.28, .012, .24] }, plank: { half: [.055, .014, .39] }, straw: { half: [.16, .07, .2] }, rind: { half: [.08, .025, .07] }, slab: { half: [.09, .025, .08] }, pane: { half: [.16, .006, .15] }, bumper: { half: [.8, .09, .16] }, hub: { half: [.2, .025, .2] } };
+export const POOL = 130;
 
 /** Где что стоит. Одинаково в каждой гонке: места запоминаются, как повороты */
 export function layout(T) {
@@ -38,6 +41,9 @@ export function layout(T) {
     // тюки и ящики на обочине, гуще снаружи поворотов
     for (let s = 190; s < T.length - 160; s += 38 + rnd() * 30) { const k = T.at(s).k, side = Math.abs(k) > .004 ? -Math.sign(k) : rnd() > .5 ? 1 : -1, r = rnd(); heap(r < .5 ? 'bale' : r < .8 ? 'crate' : 'barrel', s, side * (r < .5 ? 8.2 : 7.7), r < .5 ? 3 : 4, r < .5 ? 2 : r < .8 ? 3 : 1); }
   }
+  // арбузный развал и зеркала в городе, тыквы в лесу: зерно своё, прежние места от них не сдвинулись
+  { const r = random(73), city = T.id === 'city', busy = (s, d) => list.some(e => Math.abs(e.s - s) < 5 && Math.abs(e.d - d) < 1.6); for (let s = 240; s < T.length - 170; s += city ? 210 : 235) { let at = s; while (at < s + 90 && (!free(at, 22) || !calm(at - 5, at + 5, .006) || busy(at, 8) && busy(at, -8) || closed.some(z => at > z.s0 - 16 && at < z.s1 + 16))) at += 5; if (at >= s + 90) continue; const side = busy(at, 8) ? -1 : 1, d = side * (city ? 7.9 : 7.6); if (busy(at, d)) continue;
+    const kind = city ? 'melon' : 'pumpkin', w = PROPS[kind].half[0] * 2 + .02, h = PROPS[kind].half[1] * 2 * .86, n = city ? 5 : 4; for (let y = 0; y < 3; y++) for (let i = 0; i < n - y; i++) for (let j = 0; j < 3 - y; j++) put(kind, at + (i - (n - y - 1) / 2) * w, d + (j - (2 - y) / 2) * w, y * h, r() * 6.283); put('crate', at + 1.7, d, 0, .1); put('crate', at + 1.7, d, .8, .3); if (city) for (const e of [0, 1]) if (!busy(at - 7 - e * 2.4, side * 7.4)) put('mirror', at - 7 - e * 2.4, side * 7.4, 0, side * (.5 + e * .2)); } }
   // конусы по осевой перед поворотами
   let gap = -1e9; for (let i = 0; i < T.n; i++) { const s = i * T.step; if (s - gap < 210 || Math.abs(T.k[(i + 26) % T.n]) < .012 || Math.abs(T.k[i]) > .004 || !free(s, 26)) continue; gap = s; for (let q = 0; q < 7; q++) put('cone', s - 6 + q * 5, 0); }
   return { list, closed };
@@ -54,7 +60,10 @@ export function makeProps(T, plan = layout(T), seed = 5) {
   /** Разбудить; то, что стояло сверху, остаётся без опоры */
   const wake = p => { if (X.awake.has(p)) return; X.awake.add(p); p.moved = true; p.still = 0; for (const e of around(p.x, p.z)) if (!e.gone && e !== p && e.y > p.y + .1 && Math.hypot(e.x - p.x, e.z - p.z) < Math.max(p.half[0], p.half[2]) + Math.max(e.half[0], e.half[2])) wake(e); };
   const smash = (p, vx, vz) => {
-    p.gone = p.moved = true; lift(p); X.awake.delete(p); const into = p.P.into, n = into === 'flap' ? 4 : 7;
+    p.gone = p.moved = true; lift(p); X.awake.delete(p); X.spill(p.P.into, p.P.n || (p.P.into === 'flap' ? 4 : 7), p, vx, vz);
+  };
+  /** Высыпать обломки: from это место, vx и vz скорость того, кто ударил */
+  X.spill = (into, n, p, vx, vz) => {
     for (let i = 0; i < n; i++) { const e = X.shards[turn++ % POOL], a = rnd() * 6.283, w = 9 + rnd() * 18, q = [rnd() - .5, rnd() - .5, rnd() - .5, rnd() - .5], l = Math.hypot(...q) || 1; Object.assign(e, { kind: into, half: SHARDS[into].half, gone: false, life: 7 + rnd() * 3, still: 0, i: p.i, x: p.x + (rnd() - .5) * .5, y: p.y + (rnd() - .3) * .5, z: p.z + (rnd() - .5) * .5, vx: vx * (.35 + rnd() * .6) + Math.cos(a) * 2.4, vy: 1.6 + rnd() * 4.2, vz: vz * (.35 + rnd() * .6) + Math.sin(a) * 2.4, wx: (rnd() - .5) * w, wy: (rnd() - .5) * w, wz: (rnd() - .5) * w, q: q.map(c => c / l) }); X.awake.add(e); }
   };
   /** Машина против предмета: кузов прямоугольный, предмет круглый */
@@ -64,7 +73,7 @@ export function makeProps(T, plan = layout(T), seed = 5) {
     const nx = na * cs + nb * sn, nz = -na * sn + nb * cs, vn = (o.vx - p.vx) * nx + (o.vz - p.vz) * nz, fresh = !p.moved; wake(p); p.x += nx * (r - e); p.z += nz * (r - e); if (vn <= .05) return;
     const m = p.P.mass, M = o.spec.mass, j = vn * 1.3, mine = j * m / (M + m), k = M / (M + m), broken = vn > (p.P.crack || 1e9);
     if (!o.way) { o.vx -= nx * mine; o.vz -= nz * mine; if (o.spec.kind === 'bike' && mine > 3.4) crash(o); }
-    if (fresh || broken || vn > 5) X.events.push({ kind: 'prop', what: p.kind, name: p.P.name, points: fresh ? p.P.points : 0, by: o, power: Math.min(1, vn / 16), x: p.x, y: p.y, z: p.z, broken }); if (broken) return smash(p, o.vx, o.vz);
+    if (fresh || broken || vn > 5) X.events.push({ kind: 'prop', what: p.kind, name: p.P.name, said: p.P.said, points: fresh ? p.P.points : 0, by: o, power: Math.min(1, vn / 16), x: p.x, y: p.y, z: p.z, broken }); if (broken) return smash(p, o.vx, o.vz);
     p.vx += nx * j * k + (o.vx - p.vx) * .22; p.vz += nz * j * k + (o.vz - p.vz) * .22; p.vy = Math.max(p.vy, vn * (.07 + .15 * rnd())); const w0 = vn * .25 / (.4 + p.half[1]); p.wx += (nz + rnd() - .5) * w0; p.wz += (-nx + rnd() - .5) * w0; p.wy += (rnd() - .5) * vn * .5;
   };
   const move = (p, dt) => {
@@ -73,12 +82,12 @@ export function makeProps(T, plan = layout(T), seed = 5) {
     p.vy -= G * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const loc = T.locate(p.x, p.z, p.i, tmp); p.i = loc.i;
     { const [x, y, z, w] = p.q, h = dt / 2, q = [x + (p.wx * w + p.wy * z - p.wz * y) * h, y + (p.wy * w + p.wz * x - p.wx * z) * h, z + (p.wz * w + p.wx * y - p.wy * x) * h, w - (p.wx * x + p.wy * y + p.wz * z) * h], n = Math.hypot(...q) || 1; for (let i = 0; i < 4; i++) p.q[i] = q[i] / n; }
     // насколько низко при таком наклоне опускаются углы: высоты трёх собственных осей
-    const [a, b, c, d] = p.q, H = p.half, up = [2 * (a * b + c * d), 1 - 2 * (a * a + c * c), 2 * (b * c - a * d)], reach = Math.abs(up[0]) * H[0] + Math.abs(up[1]) * H[1] + Math.abs(up[2]) * H[2]; let base = floor(p, loc);
+    const [a, b, c, d] = p.q, H = p.half, up = [2 * (a * b + c * d), 1 - 2 * (a * a + c * c), 2 * (b * c - a * d)], reach = p.P?.round ? H[1] : Math.abs(up[0]) * H[0] + Math.abs(up[1]) * H[1] + Math.abs(up[2]) * H[2]; let base = floor(p, loc);
     if (!p.shard && p.vy < 0) for (const e of around(p.x, p.z)) if (e !== p && !X.awake.has(e) && Math.abs(e.x - p.x) < e.half[0] + H[0] - .1 && Math.abs(e.z - p.z) < e.half[2] + H[2] - .1 && e.y + e.half[1] < p.y) base = Math.max(base, e.y + e.half[1]);
     p.base = base; let v = Math.hypot(p.vx, p.vz); if (p.y - reach < base + .004) {
-      p.y = base + reach; if (p.vy < 0) p.vy = p.vy < -1.4 ? -p.vy * .3 : 0; const f = Math.max(0, v - 8.5 * dt) / (v || 1), g = Math.exp(-5.5 * dt); p.vx *= f; p.vz *= f; v *= f; p.wx *= g; p.wy *= g; p.wz *= g;
+      p.y = base + reach; if (p.vy < 0) p.vy = p.vy < -1.4 ? -p.vy * .3 : 0; const round = p.P?.round, f = Math.max(0, v - (round ? 2.6 : 8.5) * dt) / (v || 1), g = Math.exp((round ? -1.5 : -5.5) * dt); if (round) { const k = Math.min(1, 9 * dt); p.wx += (p.vz / H[1] - p.wx) * k; p.wz += (-p.vx / H[1] - p.wz) * k; } p.vx *= f; p.vz *= f; v *= f; p.wx *= g; p.wy *= g; p.wz *= g;
       // валится на ближайшую грань: ось, что ближе всех к вертикали, тянется встать вертикально
-      let m = 0; for (let i = 1; i < 3; i++) if (Math.abs(up[i]) > Math.abs(up[m])) m = i; const s = Math.sign(up[m]) || 1, ax = m === 0 ? 1 - 2 * (b * b + c * c) : m === 1 ? 2 * (a * b - c * d) : 2 * (a * c + b * d), az = m === 0 ? 2 * (a * c - b * d) : m === 1 ? 2 * (b * c + a * d) : 1 - 2 * (a * a + b * b), pull = 34 * dt * s; p.wx -= az * pull; p.wz += ax * pull;
+      let m = 0; for (let i = 1; i < 3; i++) if (Math.abs(up[i]) > Math.abs(up[m])) m = i; const s = Math.sign(up[m]) || 1, ax = m === 0 ? 1 - 2 * (b * b + c * c) : m === 1 ? 2 * (a * b - c * d) : 2 * (a * c + b * d), az = m === 0 ? 2 * (a * c - b * d) : m === 1 ? 2 * (b * c + a * d) : 1 - 2 * (a * a + b * b), pull = round ? 0 : 34 * dt * s; p.wx -= az * pull; p.wz += ax * pull;
       if (v < .12 && Math.abs(p.vy) < .3 && Math.hypot(p.wx, p.wy, p.wz) < .5) p.still += dt; else p.still = 0;
     }
     const lim = T.wall - .25; if (Math.abs(loc.d) > lim && p.y < base + 2.2) { const s = Math.sign(loc.d), lx = T.tz[loc.i] * s, lz = -T.tx[loc.i] * s, over = Math.abs(loc.d) - lim, out = p.vx * lx + p.vz * lz; p.x -= lx * over; p.z -= lz * over; if (out > 0) { p.vx -= lx * out * 1.4; p.vz -= lz * out * 1.4; } }

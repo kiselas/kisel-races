@@ -95,7 +95,7 @@ export function buildCity(T, scene, { loadCars } = {}) {
   R.layers.enable(2); floors.forEach(o => o.layers.enable(2));
   W.triangles = 0; G.traverse(o => { if (o.isMesh) W.triangles += o.geometry.index.count / 3; }); W.houses = built.length;
   U.tLight.value = lightMap(W.lights, T); W.free = () => { G.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); [mp, mf, ms, ma, wet, road].forEach(m => m.dispose()); atlas.map.dispose(); U.tLight.value.dispose(); scene.remove(G); };
-  W.look = { sunD: [.3, .8, .2], sunC: [0, 0, 0], zen: [.0055, .0085, .02], hor: [.03, .026, .036], gnd: [.007, .0065, .008], fog: [.019, .0195, .028], air: [.0042, .02, 0, .105], ev: 1.62, garage: 1.25, garageK: 1.5, wet: 1, rain: .75, bloom: .95, grade: 'night' };
+  W.look = { sunD: [.3, .8, .2], sunC: [0, 0, 0], zen: [.0055, .0085, .02], hor: [.03, .026, .036], gnd: [.007, .0065, .008], fog: [.019, .0195, .028], air: [.0042, .02, 0, .105], mist: [.0035, 0, .5, .45], bolt: true, ev: 1.62, garage: 1.25, garageK: 1.5, wet: 1, rain: .75, bloom: .95, grade: 'night' };
   return W;
 }
 

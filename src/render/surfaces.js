@@ -186,14 +186,22 @@ if(vK==1)c+=ok*uGlow.x*vec3(1.,.96,.88)*(4.+22.*pow(nv,3.));else if(vK==3)c+=ok*
 if(vK==5&&uCabin>0.){/* салон: свет с потолка, головы и плечи пассажиров, поручни */float side=step(.5,abs(n.x)),u=mix(vO.x,vO.z,side)/.78,i=floor(u),h=h12(vec2(i,sign(vO.x)*side*3.+7.)),y=vO.y-1.36-h*.16;vec2 q=vec2((fract(u)-.5-(h-.5)*.3)*.78,y);float man=step(.42,h)*max(smoothstep(.13,.1,length(q*vec2(1.15,.9))),smoothstep(.24,.2,abs(q.x)+max(0.,(q.y+.16))*.9)*step(q.y,-.1));float bar=smoothstep(.03,.015,abs(fract(vO.z/1.9)-.5)*1.9)*side;c+=vec3(1.,.83,.56)*uCabin*mix(.18,1.,smoothstep(1.,2.25,vO.y))*(1.-.86*man)*(1.-.5*bar)*(.75+.25*nv);}
 if(vK>0&&vK<4)c+=vec3(1.,.4,.02)*7.*(vO.x>0.?uBlink.x:uBlink.y);c+=vec3(.5,.8,1.)*uFlash;frag=vec4(fogged(c,vP),uMask);}` });
 
+/** Небо. Ночью тучи подсвечены городом и зарницей, над крышами ходят лучи прожекторов; днём облака затеняют сами себя */
 export const sky = () => material({ name: 'sky', side: T3.BackSide, depthWrite: false, vertex: `in vec3 position;out vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
-  fragment: `in vec3 vD;void main(){vec3 d=normalize(vD);if(uPass==1&&d.y<0.)d.y=-d.y;vec3 c=air(d);
+  fragment: `in vec3 vD;
+float dens(vec2 w){float k=0.,am=.5;for(int i=0;i<4;i++){k+=nz(w)*am;w=w*2.07+.13;am*=.5;}return k;}
+void main(){vec3 d=normalize(vD);if(uPass==1&&d.y<0.)d.y=-d.y;vec3 c=air(d);
 #ifdef CITY
-/* низкие тучи подсвечены городом снизу */
-if(d.y>.0){vec2 q=d.xz/(d.y+.12);float k=nz(q*.035+uT*.0009)*.6+nz(q*.09-uT*.0013)*.3+fine(q*.05)*.1;k=smoothstep(.32,.78,k);vec3 lo=mix(vec3(.05,.034,.034),vec3(.03,.036,.062),sat(d.y*2.));c=mix(c,lo*(.45+1.3*k),smoothstep(0.,.12,d.y)*.85);}
+if(d.y>.0){vec2 q=d.xz/(d.y+.12),w=q*.062+uT*vec2(.0014,.0008);w+=.06*vec2(nz(w*1.4),nz(w*1.2+.4));float k=dens(w),up=dens(w+vec2(.02,.013)),deep=smoothstep(.36,.62,k),rim=sat((k-up)*5.+.5);
+vec3 lo=mix(vec3(.088,.055,.046),vec3(.036,.043,.074),sat(d.y*2.2));c=mix(c,lo*(.16+1.3*deep)*(.45+1.1*rim),smoothstep(0.,.12,d.y)*.9);
+/* луна за тучами: видна в просветах */float m=max(dot(d,normalize(vec3(-.52,.4,.6))),0.);c+=vec3(.16,.2,.29)*(pow(m,240.)*1.5+pow(m,18.)*.16)*(1.1-deep);
+/* зарница внутри туч */float b=max(dot(normalize(d.xz+1e-4),uBolt.xz),0.);c+=vec3(.52,.6,1.)*uBolt.w*(.06+.5*pow(b,5.))*(.2+1.5*deep*rim)*exp(-d.y*1.4);
+/* прожекторы */if(uPass!=2)for(int i=0;i<2;i++){float f=float(i),a=1.1+f*2.5;vec3 B=vec3(sin(a),0.,cos(a)),R=vec3(B.z,0.,-B.x);float z=dot(d,B);if(z<.25)continue;float x=dot(d,R)/z,y=d.y/z,g=(.32+.1*f)*sin(uT*(.17+.05*f)+f*2.),v=abs(x-g*y-.06*f)/(.012+y*.035);c+=vec3(.30,.36,.46)*.12*exp(-v*v)*exp(-y*2.1)*smoothstep(.01,.08,y)*(.75+.5*deep);}}
 c+=vec3(.075,.05,.045)*exp(-max(d.y,0.)*9.);
 #else
-if(d.y>.005){vec2 q=d.xz/(d.y+.09);float k=0.,am=.5;vec2 w=q*.045+uT*.0006;w+=.04*vec2(nz(w*1.7),nz(w*1.3+.5));for(int i=0;i<4;i++){k+=nz(w)*am;w=w*2.07+.13;am*=.5;}float m=max(dot(d,uSunD),0.),cv=smoothstep(.44,.72,k),th=smoothstep(.5,.85,k);vec3 lit=uHor*1.25+uSunC*(.1+.32*pow(m,5.)+.5*pow(m,40.)),sh=mix(uHor,uZen,.55)*.8;vec3 cl=mix(lit,sh,th*.75);c=mix(c,cl,cv*smoothstep(.0,.16,d.y)*.85);}
+if(d.y>.005){vec2 q=d.xz/(d.y+.09),w=q*.066+uT*.0009;w+=.04*vec2(nz(w*1.7),nz(w*1.3+.5));float k=dens(w),s=dens(w+normalize(uSunD.xz)*.022),m=max(dot(d,uSunD),0.),cv=smoothstep(.45,.62,k),th=smoothstep(.5,.85,k);
+/* насколько облако закрывает само себя от солнца */float lt=exp(-max(s-.44,0.)*7.)*(1.-.35*th);vec3 sh=mix(uHor,uZen,.6)*.72,cl=mix(sh,uHor*1.2+uSunC*(.15+.36*pow(m,5.)+.6*pow(m,40.)),lt);cl+=uSunC*.5*pow(m,14.)*cv*(1.-cv)*4.*.35;
+float ci=nz(vec2(dot(q,vec2(.8,.6))*.012,dot(q,vec2(-.6,.8))*.07)+uT*.0003);c=mix(c,uHor*1.12+uSunC*.05,smoothstep(.5,.85,ci)*.3*smoothstep(.1,.35,d.y));c=mix(c,cl,cv*smoothstep(0.,.16,d.y)*.92);}
 float m=dot(d,uSunD);if(uPass!=2)c+=uSunC*(smoothstep(.99985,.99993,m)*14.+.5*pow(max(m,0.),900.));
 #endif
 frag=vec4(c,1.);}` });

@@ -6,7 +6,7 @@ import { makeRace } from './game/race.js';
 import { DT } from './game/physics.js';
 import { makeFleet } from './render/fleet.js';
 import { makeChase } from './render/chase.js';
-import { makeRain, makeGlows, makeCones, makeDots } from './render/particles.js';
+import { makeRain, makeGlows, makeCones, makeDots, makeMarks } from './render/particles.js';
 import { loadModel, rig } from './render/models.js';
 import * as surf from './render/surfaces.js';
 import { clamp } from './game/math.js';
@@ -50,7 +50,7 @@ export async function makeSession(stage, { track = 'city', show = false, progres
   const race = S.race = makeRace({ track: T, ...opts, ...(show ? { rivals: 0 } : {}) }), fleet = S.fleet = await makeFleet(scene, race, { hi: stage.q.lod === 0 }), chase = S.chase = makeChase(stage.camera), cull = new T3.Vector3(); let extras = [];
   const dress = q => {
     extras.forEach(e => e.free()); extras = []; S.rain = L.rain ? makeRain(scene, q.rain) : null; if (S.rain) extras.push(S.rain); if (W.glows?.length) extras.push(makeGlows(scene, W.glows)); if (q.cones && W.cones?.length) extras.push(makeCones(scene, W.cones));
-    S.dots = makeDots(scene, q.dots); extras.push(S.dots); if (W.quality) W.quality(q); if (q.lod === 0) loadModel(fleet.me.S.model, true);
+    S.dots = makeDots(scene, q.dots); extras.push(S.dots); if (!show) extras.push(fleet.marks = makeMarks(scene, q.lod ? 500 : 1400)); if (W.quality) W.quality(q); if (q.lod === 0) loadModel(fleet.me.S.model, true);
   };
   dress(stage.q); stage.onQuality = dress; stage.focus = new T3.Vector3(); stage.fresh = 2; progress(.8, 'Греем двигатель'); await breathe();
   /** Камера кругом: гараж и финиш */

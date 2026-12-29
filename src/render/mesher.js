@@ -9,6 +9,15 @@ export class Mesher {
   v(x, y, z, a, b, c) { this.P.push(x, y, z); this.N.push(a * 127, b * 127, c * 127, 0); this.C.push(this.c[0], this.c[1], this.c[2], 255); this.M.push(...this.m); return this.n++; }
   /** Четыре угла против часовой стрелки, если смотреть снаружи */
   quad(a, b, c, d) { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, k = [a, b, c, d].map(p => this.v(...p, n[0] / l, n[1] / l, n[2] / l)); this.I.push(k[0], k[1], k[2], k[0], k[2], k[3]); return this; }
+  tri(a, b, c) { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1; this.I.push(...[a, b, c].map(p => this.v(...p, n[0] / l, n[1] / l, n[2] / l))); return this; }
+  /** Тело вращения: profile [[радиус, высота], ...] снизу вверх. flat: грани вместо гладкого, color(ряд, доля): своя краска у каждой клетки, swell(ряд, доля): выпуклость */
+  lathe(x, y, z, profile, n, { turn = 0, flat = false, color, swell } = {}) {
+    const R = profile.length, pos = (i, j) => { const f = turn + j / n * 6.283185, r = profile[i][0] * (swell ? swell(i, j % n) : 1); return [x + Math.cos(f) * r, y + profile[i][1], z + Math.sin(f) * r]; };
+    if (flat && !color) { for (let i = 1; i < R; i++) for (let j = 0; j < n; j++) this.quad(pos(i - 1, j + 1), pos(i - 1, j), pos(i, j), pos(i, j + 1)); return this; }
+    const nor = (i, j) => { const a = profile[Math.max(0, i - 1)], b = profile[Math.min(R - 1, i + 1)], dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy) || 1, f = turn + j / n * 6.283185; return [Math.cos(f) * dy / l, -dr / l, Math.sin(f) * dy / l]; };
+    if (color) { for (let i = 1; i < R; i++) for (let j = 0; j < n; j++) { this.c = rgb(color(i - 1, j)); const k = [[i - 1, j + 1], [i - 1, j], [i, j], [i, j + 1]].map(q => this.v(...pos(...q), ...nor(...q))); this.I.push(k[0], k[1], k[2], k[0], k[2], k[3]); } return this; }
+    const rows = profile.map((_, i) => Array.from({ length: n + 1 }, (_, j) => this.v(...pos(i, j), ...nor(i, j)))); for (let i = 1; i < R; i++) for (let j = 0; j < n; j++) { const [a, b, c, d] = [rows[i - 1][j + 1], rows[i - 1][j], rows[i][j], rows[i][j + 1]]; this.I.push(a, b, c, a, c, d); } return this;
+  }
   /** Ящик: середина, угол вокруг вертикали, размеры (вдоль своей x, вверх, вдоль своей z). skip: какие стороны не нужны (bottom) */
   box(x, y, z, turn, w, h, d, bottom = false) {
     const c = Math.cos(turn), s = Math.sin(turn), p = (i, j, k) => { const a = i * w / 2, b = k * d / 2; return [x + a * c + b * s, y + j * h / 2, z - a * s + b * c]; };

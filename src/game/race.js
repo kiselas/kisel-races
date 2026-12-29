@@ -16,6 +16,9 @@ export function makeRace({ track: T, vehicle = 'coupe', color, rivals = 7, laps 
     list.push({ id, me, name: me ? 'Вы' : names[i % names.length], color: me ? color || S.color : free[i % free.length], o, p: s, lap: 0, best: 0, last: 0, from: 0, times: [], done: 0, place: i + 1, wrong: 0, stuck: 0, driver: me && !auto ? null : makeDriver(T, S, { skill: me ? 1 : hi - (hi - lo) * (i / total) - rnd() * .02, seed: i * 13 + seed }) });
   }
   const R = { T, list, me: list[place], laps, total: laps * T.length, state: 'count', t: -COUNT, steps: 0, events: [], input: { steer: 0, throttle: 0, brake: 0, hand: 0, boost: false }, seed };
+  // счёт за занос: метры боком, умноженные на угол. Удар или падение сжигают всё, короткая перекладка не рвёт цепочку
+  const D = R.drift = { on: false, metres: 0, points: 0, angle: 0, top: 0, rest: 0, sum: 0, best: 0 };
+  const drifting = (q, dt) => { const o = q.o, a = Math.abs(o.slip), side = a > .21 && o.u > 8 && !o.fall && !o.air && !o.surface; if (o.hit > .12 || o.fall || o.scrape > .3) { if (D.on && D.points > 40) tell('spoiled'); D.on = false; D.metres = D.points = D.top = 0; return; } if (side) { D.on = true; D.rest = .55; const m = Math.hypot(o.vx, o.vz) * dt; D.metres += m; D.points += m * a * 5.73; D.angle = a; D.top = Math.max(D.top, a); } else if (D.on && (D.rest -= dt) <= 0) { D.on = false; if (D.points > 40) { D.sum += D.points; D.best = Math.max(D.best, D.points); tell('drift', { points: Math.round(D.points), metres: Math.round(D.metres), angle: Math.round(D.top * 57.3) }); } D.metres = D.points = D.top = 0; } };
   const tell = (kind, more) => R.events.push({ kind, ...more });
 
   R.step = () => {
@@ -33,6 +36,7 @@ export function makeRace({ track: T, vehicle = 'coupe', color, rivals = 7, laps 
       const i = o.i, way = Math.cos(angle(o.h - Math.atan2(T.tx[i], T.tz[i]))); q.wrong = way < -.3 && o.u > 3 ? q.wrong + dt : 0; if (q.driver) { q.stuck = Math.abs(o.u) < 2 && !o.fall || way < 0 ? q.stuck + dt : 0; if (q.stuck > 2.5) { reset(o, T); q.stuck = 0; } }
     }
     if (R.t >= 0) for (let i = 0; i < states.length; i++) for (let j = 0; j < i; j++) collide(states[i], states[j]);
+    if (R.t >= 0) drifting(R.me, dt);
     for (const q of list) if (q.o.hit > .08) tell('hit', { q, power: q.o.hit });
     if (R.steps % 12 === 0) R.rank();
   };

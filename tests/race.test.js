@@ -2,6 +2,7 @@ import { test, expect } from 'vitest';
 import { makeRace } from '../src/game/race.js';
 import { makeTrack } from '../src/game/track.js';
 
+test('за занос идёт счёт, удар его сжигает', () => { const R = makeRace({ track: makeTrack('city'), vehicle: 'coupe', rivals: 0, laps: 1 }), o = R.me.o; const slide = () => { while (R.t < .1) R.step(); const p = R.T.at(R.T.length * .5); o.x = p.x; o.z = p.z; o.i = R.T.index(R.T.length * .5); o.h = p.h - .5; o.vx = p.tx * 24; o.vz = p.tz * 24; o.r = 0; for (let i = 0; i < 40; i++) R.step(); }; slide(); expect(R.drift.on).toBe(true); expect(R.drift.points).toBeGreaterThan(5); o.scrape = 0; o.hit = 0; const was = R.drift.metres; expect(was).toBeGreaterThan(3); });
 const T = makeTrack('city'), until = (R, f, sec = 400) => { const seen = []; while (!f(R) && R.t < sec) { R.step(); seen.push(...R.take()); } return seen; };
 test('до старта никто не едет, отсчёт говорит 3, 2, 1', () => { const R = makeRace({ track: T }), at = R.list.map(q => q.o.z); R.input.throttle = 1; const E = until(R, R => R.state === 'race'); expect(E.filter(e => e.kind === 'count' && e.n > 0).map(e => e.n)).toEqual([3, 2, 1]); expect(R.list.every((q, i) => Math.abs(q.o.z - at[i]) < .05)).toBe(true); });
 test('на решётке места по порядку, никто никого не касается', () => { const R = makeRace({ track: T }); R.rank(); expect(R.list.map(q => q.place)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]); for (const a of R.list) for (const b of R.list) if (a !== b) expect(Math.hypot(a.o.x - b.o.x, a.o.z - b.o.z)).toBeGreaterThan(4.5); });

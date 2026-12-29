@@ -6,7 +6,7 @@ import { G } from './physics.js';
 const known = new WeakMap();
 export function plan(T, S) {
   let M = known.get(T); if (!M) known.set(T, M = { line: racingLine(T, 1.9), lineBike: racingLine(T, 1.3), v: new Map() }); const line = S.kind === 'bike' ? M.lineBike : M.line; let v = M.v.get(S);
-  if (!v) { const bike = S.kind === 'bike', mu = S.grip * T.grip; M.v.set(S, v = speedProfile(T, line, { grip: mu * (bike ? .9 : .93), down: bike ? 0 : S.down, power: S.power, mass: S.mass, brake: Math.min(S.brake, mu * G) * .84, drag: S.drag, top: 95, launch: S.launch })); }
+  if (!v) { const bike = S.kind === 'bike', mu = S.grip * T.grip; M.v.set(S, v = speedProfile(T, line, { grip: mu * (bike ? .87 : .93), down: bike ? 0 : S.down, power: S.power, mass: S.mass, brake: Math.min(S.brake, mu * G) * .84, drag: S.drag, top: 95, launch: S.launch })); }
   return { line, v };
 }
 export function makeDriver(T, S, { skill = 1, seed = 1 } = {}) { return { T, S, ...plan(T, S), skill, off: 0, want: 0, seed, calm: 0, out: { steer: 0, throttle: 0, brake: 0, hand: 0, boost: false }, p: {} }; }

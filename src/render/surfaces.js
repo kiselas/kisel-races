@@ -21,6 +21,18 @@ return alb*(1.-mt*.85)*dif+sp+e;}
 
 export const prop = () => material({ name: 'prop', vertex: PLAIN, fragment: `in vec3 vP,vN;in vec4 vC,vL;${LIT}void main(){if(uPass==3){frag=vec4(0.);return;}if(uPass==1&&vP.y<.02)discard;vec3 n=normalize(vN),a=lin(vC.rgb);float r=vL.x,w=uWet*vL.w*sat(n.y*.7+.5);a*=mix(1.,.55,w*(1.-vL.y));r=mix(r,r*.42,w);a*=.82+.36*fine(vP.xz*.21+vP.y*.17);vec3 c=lit(a,n,vP,r,vL.y,1.);c+=a*vL.z*40.;frag=vec4(fogged(c,vP),1.);}` });
 
+/** Памятники: подсвечены снизу прожекторами. vL.z: сила подсветки, vL.w: 1 тёплая, 0 холодная */
+export const monument = () => material({ name: 'monument', vertex: PLAIN, fragment: `in vec3 vP,vN;in vec4 vC,vL;${LIT}void main(){if(uPass==1&&vP.y<.02)discard;vec3 n=normalize(vN),a=lin(vC.rgb);a*=.76+.48*fine(vP.xz*.09+vP.y*.11);float far=length(cameraPosition-vP);a*=1.-.22*smoothstep(90.,20.,far)*fine(vP.xz*.7+vP.yy*vec2(.9,.4));
+float k=max(dot(n,vec3(-.62,-.4,-.67)),0.)+.75*max(dot(n,vec3(.82,-.36,.44)),0.)+.6*max(dot(n,vec3(-.1,-.4,.91)),0.)+.4*max(dot(n,vec3(.6,-.3,-.74)),0.)+.13+.1*n.y;k*=.62+.76*nz(vec2(vP.x+vP.z,vP.x-vP.z)*.013+vP.y*.004);vec3 w=mix(vec3(.7,.86,1.12),vec3(1.,.8,.56),vL.w);
+/* кладка: видна вблизи, вдали сливается */
+if(abs(n.y)<.5&&far<46.&&vL.x>.7&&a.r>a.b*2.2){vec2 q=vec2(dot(vP.xz,vec2(-n.z,n.x)),vP.y)/vec2(.52,.17);q.x+=.5*mod(floor(q.y),2.);vec2 e=abs(fract(q)-.5);float j=max(smoothstep(.44,.49,e.x),smoothstep(.34,.46,e.y)),s=smoothstep(46.,16.,far);a*=1.+s*(.4*(h12(floor(q))-.5)-.34*j);}float r=mix(vL.x,vL.x*.6,uWet*sat(n.y));vec3 c=lit(a,n,vP,r,vL.y,1.);float f=vL.z*2.;c+=a*w*f*(k+vL.y*k*k*1.6);frag=vec4(fogged(c,vP),1.);}` });
+
+/** Река: тёмная вода берёт то же отражение, что и дорога, только рябью */
+export const water = road => material({ name: 'water', uniforms: { tRefl: road.uniforms.tRefl, uReflM: road.uniforms.uReflM }, vertex: `in vec3 position;out vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, fragment: `uniform sampler2D tRefl;uniform mat4 uReflM;in vec3 vP;void main(){vec3 V=cameraPosition-vP;float far=length(V);V/=far;vec2 p=vP.xz;float t=cameraPosition.y/max(cameraPosition.y-vP.y,.1);vec4 q=uReflM*vec4(mix(cameraPosition,vP,t),1.);vec2 uv=q.xy/q.w;
+vec2 w=vec2(nz(p*.021+uT*vec2(.006,.003))-nz(p*.026-uT*vec2(.004,.007)),nz(p*.019+uT*vec2(-.005,.006)+.4)-nz(p*.03+uT*vec2(.006,-.003)))+.35*(vec2(fine(p*.09+uT*.012),fine(p*.09-uT*.013+.5))-.5);float calm=1./(1.+far*.02);uv+=w*vec2(.05,.16)*(.35+calm);
+vec3 s=vec3(0.);float j=dith(gl_FragCoord.xy)-.5,ws=0.;for(int i=0;i<TAPS;i++){float k=(float(i)+j-float(TAPS-1)*.5)/(float(TAPS)*.5),g=exp(-k*k*2.2);s+=min(textureLod(tRefl,clamp(uv+vec2(w.x*k*.03,k*.075),.002,.998),1.6).rgb,vec3(24.))*g;ws+=g;}s/=ws;
+float F=.03+.97*pow(1.-sat(V.y+w.y*.12),5.);vec3 c=vec3(.0035,.006,.0085)+lamps(p)*.012;c=mix(c,s,sat(F*1.15+.06)*uReflK);frag=vec4(fogged(c,vP),1.);}` });
+
 export const facade = () => material({ name: 'facade', vertex: `in vec3 position,normal;in vec4 cell,seed;in vec2 metres;out vec3 vP,vN;out vec2 vG,vF;flat out vec4 vS,vK;void main(){vP=position;vN=normal;vG=cell.xy;vK=vec4(cell.zw,metres.y,metres.x);vF=vec2(0.);vS=seed;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
   fragment: `in vec3 vP,vN;in vec2 vG;flat in vec4 vS,vK;${LIT}
 /* vG: номер окна по стене и этажу, vK.xy: размер клетки в метрах, vK.z: 1 витрина, vK.w: сколько света; vS: зерно дома, vS.w: вид стены */
@@ -57,10 +69,12 @@ r=mix(r,.45,uWet*.5);vec3 alb=mix(wall,wall*.35+.02,fr*step(kind,2.5)+fr*step(2.
 c=lit(alb,nn,vP,r,0.,ao)*(1.-win*(1.-fr))+em*win;
 /* линии света на тёмных домах */
 if(kind>3.5&&!shop){float ln=smoothstep(.05+px,.05-px,abs(q.x)*cs.x)*step(.62,h12(vec2(id.x,3.)+vS.xy));c+=mix(vec3(.1,.75,1.),vec3(1.,.16,.5),step(.5,vS.z))*ln*2.6*vK.w;}
+/* подсветка высоток: vK.z меньше нуля */
+if(vK.z<0.){float u=fp.x/(cs.x*4.),pl=.55+.45*cos(u*6.283);c+=alb*vec3(1.,.74,.46)*-vK.z*(.4+.9*pl)*(1.-win*(1.-fr))*(.35+1.1*trim+.65);}
 frag=vec4(fogged(c,vP),1.);}` });
 
 export const sign = atlas => material({ name: 'sign', uniforms: { tSign: { value: atlas } }, side: T3.DoubleSide, vertex: `in vec3 position,normal;in vec4 glow;in vec2 uv;out vec3 vP;out vec2 vU;out vec4 vG;out vec3 vN;void main(){vP=position;vN=normal;vU=uv;vG=glow;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
-  fragment: `uniform sampler2D tSign;in vec3 vP,vN;in vec2 vU;in vec4 vG;void main(){if(uPass==1&&vP.y<.02)discard;vec2 u=vU;if(vG.z>.5)u.x=vG.x+fract((u.x-vG.x)/vG.y+uT*.045)*vG.y;vec3 t=lin(textureGrad(tSign,u,dFdx(vU),dFdy(vU)).rgb);if(!gl_FrontFacing&&vG.w<.5)t=vec3(0.);float k=max(t.r,max(t.g,t.b));float fl=1.;if(vG.z<-.5)fl=.55+.45*step(.12,h12(vec2(floor(uT*17.),3.)))*step(.3,fract(uT*.31));vec3 c=t*(1.+k*k*3.2)*vG.w*fl*1.5+.006;
+  fragment: `uniform sampler2D tSign;in vec3 vP,vN;in vec2 vU;in vec4 vG;void main(){if(uPass==1&&vP.y<.02)discard;vec2 u=vU;if(vG.z>.5)u.x=vG.x+fract((u.x-vG.x)/vG.y+uT*.045)*vG.y;vec3 t=lin(textureGrad(tSign,u,dFdx(vU),dFdy(vU)).rgb);if(!gl_FrontFacing)t=vec3(0.);float k=max(t.r,max(t.g,t.b));float fl=1.;if(vG.z<-.5)fl=.55+.45*step(.12,h12(vec2(floor(uT*17.),3.)))*step(.3,fract(uT*.31));vec3 c=t*(1.+k*k*3.2)*vG.w*fl*1.5+.006;
 #ifdef SUN
 /* днём щит не светится сам: его видно, потому что на него светит */
 c=(t*.85+.02)*(mix(uHor,uZen,.4)*.9+uSunC*max(dot(normalize(vN),uSunD),0.)*sunVis(vP,normalize(vN)));

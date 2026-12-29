@@ -1,0 +1,10 @@
+import { test, expect } from 'vitest';
+import { makeTrack } from '../src/game/track.js';
+import { SITES, KREMLIN, RIVER, PLACES, GATES, corners, inside, placeAt } from '../src/game/moscow.js';
+const T = makeTrack('city'), near = (x, z) => { let q = 1e9; for (let i = 0; i < T.n; i++) q = Math.min(q, Math.hypot(x - T.x[i], z - T.z[i])); return q; };
+test.each(Object.keys(SITES))('%s не залезает на дорогу и в реку', id => { for (const [x, z] of corners(SITES[id])) { expect(near(x, z)).toBeGreaterThan(T.wall + 5.2); expect(z > RIVER.z0 && z < RIVER.z1).toBe(false); } });
+test('участки не налезают друг на друга', () => { const L = Object.entries(SITES); for (const [a, A] of L) for (const [b, B] of L) if (a !== b) for (const [x, z] of corners(A)) expect(inside(corners(B).slice(0, 4), x, z), `${a} и ${b}`).toBe(false); });
+test('кремлёвская стена стоит в стороне от дороги', () => { const { A, B, C } = KREMLIN; for (const [p, q] of [[A, B], [B, C], [C, A]]) for (let k = 0; k <= 1; k += .02) expect(near(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k)).toBeGreaterThan(T.wall + 10); });
+test('дорога переходит реку ровно двумя мостами и по прямой', () => { let n = 0, was = false; for (let i = 0; i < T.n; i++) { const on = T.z[i] > RIVER.z0 && T.z[i] < RIVER.z1; if (on && !was) n++; if (on) expect(Math.abs(T.k[i])).toBeLessThan(.024); was = on; } expect(n).toBe(2); });
+test('ворота стоят на прямой', () => { for (const s of Object.values(GATES)) expect(Math.abs(T.at(s).k)).toBeLessThan(.012); });
+test('места идут по порядку', () => { PLACES.forEach((p, i) => { if (i) expect(p[0]).toBeGreaterThan(PLACES[i - 1][0]); }); expect(placeAt(.4)).toBe('Москва-Сити'); });

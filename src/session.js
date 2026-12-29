@@ -52,7 +52,7 @@ export async function makeSession(stage, { track = 'city', show = false, progres
     extras.forEach(e => e.free()); extras = []; S.rain = L.rain ? makeRain(scene, q.rain) : null; if (S.rain) extras.push(S.rain); if (W.glows?.length) extras.push(makeGlows(scene, W.glows)); if (q.cones && W.cones?.length) extras.push(makeCones(scene, W.cones));
     S.dots = makeDots(scene, q.dots); extras.push(S.dots); if (!show) extras.push(fleet.marks = makeMarks(scene, q.lod ? 500 : 1400)); if (W.quality) W.quality(q); if (q.lod === 0) loadModel(fleet.me.S.model, true);
   };
-  dress(stage.q); stage.onQuality = dress; stage.focus = new T3.Vector3(); stage.fresh = 2; progress(.8, 'Греем двигатель'); await breathe();
+  dress(stage.q); stage.onQuality = dress; stage.mine = fleet.me.r.body; stage.was = {}; stage.focus = new T3.Vector3(); stage.fresh = 2; progress(.8, 'Греем двигатель'); await breathe();
   /** Камера кругом: гараж и финиш */
   S.orbit = show ? { a: .7, up: .95, dist: 5.6, look: .62, speed: .1, fov: 40 } : null;
   const orbit = (o, dt) => { const q = S.orbit, C = stage.camera, h = o.h + q.a; q.a += q.speed * dt; C.position.set(o.x + Math.sin(h) * q.dist, o.y + q.up, o.z + Math.cos(h) * q.dist); C.up.set(0, 1, 0); C.fov = q.fov; C.lookAt(o.x, o.y + q.look, o.z); };

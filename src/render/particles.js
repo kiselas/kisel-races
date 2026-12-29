@@ -9,12 +9,13 @@ const GLOW = { side: T3.DoubleSide, transparent: true, depthWrite: false, blendi
 
 export function makeRain(scene, count) {
   const g = quad(), S = new Float32Array(count * 4); for (let i = 0; i < count; i++) for (let k = 0; k < 4; k++) S[i * 4 + k] = hash(i, k + 3); g.setAttribute('seed', new T3.InstancedBufferAttribute(S, 4)); g.instanceCount = count;
-  const m = material({ name: 'rain', uniforms: { uMove: { value: new T3.Vector3() } }, ...GLOW, vertex: `in vec2 corner;in vec4 seed;uniform vec3 uMove;out float vA;out vec2 vC;out vec3 vL;void main(){vec3 B=vec3(26.,15.,26.),v=vec3(1.4,-10.-3.*seed.w,.6);vec3 p=seed.xyz*B+v*uT;p=mod(p-cameraPosition+B*.5,B)-B*.5+cameraPosition;vec3 s=(v-uMove)*.022;vec3 d=normalize(p-cameraPosition),w=normalize(cross(s,d));float l=length(p-cameraPosition);float wd=max(.0021,l*.00075);vec3 q=p+s*corner.y*.5+w*corner.x*wd;vC=corner;vA=smoothstep(1.2,3.5,l)*smoothstep(13.,8.,l)*step(.05,q.y)*min(1.,.0021/wd+.35);
+  const m = material({ name: 'rain', uniforms: { uMove: { value: new T3.Vector3() } }, ...GLOW, blendSrcAlpha: T3.OneFactor, // лишняя доля в четвёртом числе говорит накоплению: здесь свежее, старое не брать
+    vertex: `in vec2 corner;in vec4 seed;uniform vec3 uMove;out float vA;out vec2 vC;out vec3 vL;void main(){vec3 B=vec3(26.,15.,26.),v=vec3(1.4,-10.-3.*seed.w,.6);vec3 p=seed.xyz*B+v*uT;p=mod(p-cameraPosition+B*.5,B)-B*.5+cameraPosition;vec3 s=(v-uMove)*.022;vec3 d=normalize(p-cameraPosition),w=normalize(cross(s,d));float l=length(p-cameraPosition);float wd=max(.0021,l*.00075);vec3 q=p+s*corner.y*.5+w*corner.x*wd;vC=corner;vA=smoothstep(1.2,3.5,l)*smoothstep(13.,8.,l)*step(.05,q.y)*min(1.,.0021/wd+.35);
 vL=vec3(.012,.014,.02)+uHor*.35;
 #ifdef CITY
 vL+=lamps(p.xz)*.24;
 #endif
-vL+=beams(p,vec3(0.,1.,0.),1.)*.32;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`, fragment: `in float vA;in vec2 vC;in vec3 vL;void main(){frag=vec4(vL*vA*(1.-abs(vC.x))*(1.-vC.y*vC.y),1.);}` });
+vL+=beams(p,vec3(0.,1.,0.),1.)*.32;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`, fragment: `in float vA;in vec2 vC;in vec3 vL;void main(){float k=vA*(1.-abs(vC.x))*(1.-vC.y*vC.y);frag=vec4(vL*k,k*.75);}` });
   const o = add(scene, g, m, 9); return { mesh: o, move: m.uniforms.uMove.value, free() { scene.remove(o); g.dispose(); m.dispose(); } };
 }
 export function makeGlows(scene, list) {
@@ -38,7 +39,7 @@ export function makeMarks(scene, max) {
 /** Живые частицы: место и скорость считает процессор, рисует один вызов. Вид: 0 брызги, 1 дым, 2 пыль, 3 искра, 4 лист */
 export function makeDots(scene, max) {
   const g = quad(), at = new Float32Array(max * 4), more = new Float32Array(max * 4), A = new T3.InstancedBufferAttribute(at, 4).setUsage(T3.DynamicDrawUsage), M = new T3.InstancedBufferAttribute(more, 4).setUsage(T3.DynamicDrawUsage); g.setAttribute('at', A); g.setAttribute('more', M); g.instanceCount = 0;
-  const m = material({ name: 'dots', transparent: true, depthWrite: false, blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneMinusSrcAlphaFactor, blendSrcAlpha: T3.ZeroFactor, blendDstAlpha: T3.OneFactor, vertex: `in vec2 corner;in vec4 at,more;out vec2 vC;out vec3 vL;out float vA;flat out float vK,vS;void main(){float a=more.z*6.28+more.x*more.w;vec2 c=vec2(corner.x*cos(a)-corner.y*sin(a),corner.x*sin(a)+corner.y*cos(a));if(more.y>3.5)c.y*=.35+.65*abs(sin(uT*7.+more.z*40.));vec4 p=viewMatrix*vec4(at.xyz,1.);p.xy+=c*at.w;vC=corner;vK=more.y;vS=more.z;vA=more.x*(more.y<2.5?smoothstep(1.4,5.2,-p.z):1.);vL=mix(uHor,uZen,.4)*1.1;
+  const m = material({ name: 'dots', transparent: true, depthWrite: false, blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneMinusSrcAlphaFactor, blendSrcAlpha: T3.OneFactor, blendDstAlpha: T3.OneFactor, vertex: `in vec2 corner;in vec4 at,more;out vec2 vC;out vec3 vL;out float vA;flat out float vK,vS;void main(){float a=more.z*6.28+more.x*more.w;vec2 c=vec2(corner.x*cos(a)-corner.y*sin(a),corner.x*sin(a)+corner.y*cos(a));if(more.y>3.5)c.y*=.35+.65*abs(sin(uT*7.+more.z*40.));vec4 p=viewMatrix*vec4(at.xyz,1.);p.xy+=c*at.w;vC=corner;vK=more.y;vS=more.z;vA=more.x*(more.y<2.5?smoothstep(1.4,5.2,-p.z):1.);vL=mix(uHor,uZen,.4)*1.1;
 #ifdef CITY
 vL+=lamps(at.xz)*.55;
 #endif

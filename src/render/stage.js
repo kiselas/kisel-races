@@ -4,12 +4,13 @@ import { U, noiseTexture, screen, setDefines } from './gpu.js';
 import { clamp } from '../game/math.js';
 
 export const QUALITY = {
-  low: { name: 'Низкая', lines: 720, floor: .55, msaa: 0, refl: .3, taps: 5, cube: 64, faces: 1, cubeEvery: 2, shadow: 1024, far: 0, bloom: 4, blur: 0, vol: 0, rain: 1400, cones: false, detail: 0, heads: 1, cars: 3, rings: 1, shq: 1, lod: 1, trees: .55, grass: .25, dots: 160, lens: 0 },
-  medium: { name: 'Средняя', lines: 900, floor: .6, msaa: 0, refl: .4, taps: 7, cube: 128, faces: 2, cubeEvery: 1, shadow: 1536, far: 1024, bloom: 5, blur: 6, vol: 0, rain: 3000, cones: true, detail: 0, heads: 2, cars: 5, rings: 2, shq: 1, lod: 1, trees: .8, grass: .5, dots: 260, lens: 0 },
-  high: { name: 'Высокая', lines: 1080, floor: .7, msaa: 4, refl: .5, taps: 11, cube: 256, faces: 3, cubeEvery: 1, shadow: 2048, far: 1536, bloom: 6, blur: 10, vol: 14, rain: 6000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: .8, dots: 420, lens: 1 },
-  ultra: { name: 'Предел', lines: 2160, floor: 1, msaa: 4, refl: .75, taps: 15, cube: 256, faces: 6, cubeEvery: 1, shadow: 3072, far: 2048, bloom: 6, blur: 16, vol: 26, rain: 9000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: 1, dots: 600, lens: 1 },
+  low: { name: 'Низкая', lines: 720, floor: .55, msaa: 0, refl: .4, taps: 5, ao: 0, cube: 64, faces: 1, cubeEvery: 2, shadow: 1024, far: 0, bloom: 4, blur: 0, vol: 0, rain: 1400, cones: false, detail: 0, heads: 1, cars: 3, rings: 1, shq: 1, lod: 1, trees: .55, grass: .25, dots: 160, lens: 0 },
+  medium: { name: 'Средняя', lines: 900, floor: .6, msaa: 0, refl: .5, taps: 7, ao: 6, cube: 128, faces: 2, cubeEvery: 1, shadow: 1536, far: 1024, bloom: 5, blur: 6, vol: 0, rain: 3000, cones: true, detail: 0, heads: 2, cars: 5, rings: 2, shq: 1, lod: 1, trees: .8, grass: .5, dots: 260, lens: 0 },
+  high: { name: 'Высокая', lines: 1080, floor: .7, msaa: 4, refl: .5, taps: 11, ao: 9, cube: 256, faces: 3, cubeEvery: 1, shadow: 2048, far: 1536, bloom: 6, blur: 10, vol: 14, rain: 6000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: .8, dots: 420, lens: 1 },
+  ultra: { name: 'Предел', lines: 2160, floor: 1, msaa: 4, refl: .75, taps: 15, ao: 14, cube: 256, faces: 6, cubeEvery: 1, shadow: 3072, far: 2048, bloom: 6, blur: 16, vol: 26, rain: 9000, cones: true, detail: 1, heads: 3, cars: 8, rings: 3, shq: 2, lod: 0, trees: 1, grass: 1, dots: 600, lens: 1 },
 };
 const HALF = { type: T3.HalfFloatType, minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false };
+const HALTON = [[.5, .333], [.25, .667], [.75, .111], [.125, .444], [.625, .778], [.375, .222], [.875, .556], [.0625, .889]];
 
 export class Stage {
   constructor(canvas) {
@@ -17,27 +18,39 @@ export class Stage {
     const gl = this.gl = R.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'); this.gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''; if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('Видеокарта не умеет рисовать в HDR');
     this.scene = new T3.Scene(); this.scene.matrixWorldAutoUpdate = true; this.camera = new T3.PerspectiveCamera(60, 16 / 9, .12, 1800); this.camera.layers.enable(3); this.mirror = new T3.PerspectiveCamera(); this.mirror.layers.set(1); this.shift = new T3.Matrix4();
     U.tNoise.value = noiseTexture(); this.scale = 1; this.times = []; this.frame = 0; this.shutter = .5; this.look = { ev: 1, bloom: 1, grade: 'night' }; this.speed = 0; this.flash = 0;
-    this.blank = new T3.CubeTexture(Array.from({ length: 6 }, () => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); this.blank.needsUpdate = true; this.last = new T3.Matrix4(); this.fresh = 2; this.buildPost();
+    this.blank = new T3.CubeTexture(Array.from({ length: 6 }, () => { const c = document.createElement('canvas'); c.width = c.height = 1; return c; })); this.blank.needsUpdate = true; this.last = new T3.Matrix4(); this.was = {}; this.cap = 1; this.rest = 0; this.hold = 20; this.fresh = 2; this.buildPost();
   }
   buildPost() {
     this.down = screen(`uniform sampler2D t;uniform vec2 px;uniform float first;void main(){vec3 a=texture(t,uv).rgb*.125;for(int i=0;i<4;i++){vec2 s=vec2(i&1,i>>1)*2.-1.;a+=texture(t,uv+s*px).rgb*.125+texture(t,uv+s*px*2.).rgb*.03125+texture(t,uv+vec2(s.x*float(1-(i>>1)),s.y*float(i>>1))*px*2.).rgb*.0625;}if(first>.5){float l=max(a.r,max(a.g,a.b));a=min(a,vec3(40.));a*=smoothstep(.35,2.2,l)*.9+.02;}frag=vec4(max(a,0.),1.);}`, { t: { value: null }, px: { value: new T3.Vector2() }, first: { value: 0 } });
     this.up = screen(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 a=texture(t,uv).rgb*4.;for(int i=0;i<4;i++){vec2 s=vec2(i&1,i>>1)*2.-1.;a+=texture(t,uv+s*px).rgb+texture(t,uv+vec2(s.x*float(1-(i>>1)),s.y*float(i>>1))*px).rgb*2.;}frag=vec4(texture(b,uv).rgb+a/16.*k,1.);}`, { t: { value: null }, b: { value: null }, px: { value: new T3.Vector2() }, k: { value: 1 } });
     // смаз: точка кадра знает, где она была кадр назад; сам игрок остаётся резким
     this.blur = screen(`uniform sampler2D t,z;uniform mat4 back;uniform float shut;uniform vec2 res;void main(){vec4 c=texture(t,uv);if(c.a<.05){frag=c;return;}float d=texture(z,uv).r;vec4 q=back*vec4(vec3(uv,d)*2.-1.,1.);vec2 v=(uv-(q.xy/q.w*.5+.5))*shut*c.a;float l=length(v*vec2(res.x/res.y,1.));if(l<.0012){frag=c;return;}v*=min(1.,.075/l);float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec3 s=c.rgb;float w=1.;for(int i=0;i<N;i++){float k=(float(i)+j)/float(N)-.5;vec4 e=textureLod(t,uv+v*k,0.);float m=step(.05,e.a);s+=min(e.rgb,vec3(30.))*m;w+=m;}frag=vec4(s/w,c.a);}`, { t: { value: null }, z: { value: null }, back: { value: new T3.Matrix4() }, shut: { value: .5 }, res: { value: new T3.Vector2() } }, { N: 8 });
+    // накопление: каждый кадр сдвинут на долю точки, прошлые кадры переносятся по глубине и подрезаются под соседей. Так тонкие огни и отражения не мерцают
+    this.settle = screen(`uniform sampler2D t,h,z;uniform mat4 back,mine;uniform vec2 px;uniform float keep;
+vec3 T(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}vec3 I(vec3 c){return c/max(1.-max(c.r,max(c.g,c.b)),.012);}
+vec3 Y(vec3 c){return vec3(dot(c,vec3(.25,.5,.25)),.5*(c.r-c.b),dot(c,vec3(-.25,.5,-.25)));}vec3 Q(vec3 c){float a=c.x-c.z;return vec3(a+c.y,c.x+c.z,a-c.y);}
+vec4 past(vec2 u){vec2 S=1./px,p=u*S-.5,f=fract(p),b=floor(p)+.5;vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2,m=(b+w2/w)*px,a=(b-1.)*px,e=(b+2.)*px;vec4 s=textureLod(h,m,0.)*w.x*w.y+textureLod(h,vec2(m.x,a.y),0.)*w.x*w0.y+textureLod(h,vec2(m.x,e.y),0.)*w.x*w3.y+textureLod(h,vec2(a.x,m.y),0.)*w0.x*w.y+textureLod(h,vec2(e.x,m.y),0.)*w3.x*w.y;return s/(w.x*w.y+w.x*(w0.y+w3.y)+w.y*(w0.x+w3.x));}
+void main(){vec4 c=textureLod(t,uv,0.);float d=textureLod(z,uv,0.).r;for(int i=0;i<4;i++){vec2 o=vec2(i&1,i>>1)*2.-1.;d=min(d,textureLod(z,uv+o*px,0.).r);}
+vec3 k=Y(T(max(c.rgb,0.))),m=k,q=k*k,lo=k,hi=k;for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){if(i==0&&j==0)continue;vec3 e=Y(T(max(textureLod(t,uv+vec2(i,j)*px,0.).rgb,0.)));m+=e;q+=e*e;lo=min(lo,e);hi=max(hi,e);}m/=9.;q=sqrt(max(q/9.-m*m,0.));vec3 a=max(lo,m-q*1.5),b=min(hi,m+q*1.5);
+/* своя машина едет сама: у неё свой перенос */vec4 p=(c.a<.05?mine:back)*vec4(vec3(uv,d)*2.-1.,1.);vec2 u=p.xy/p.w*.5+.5;float w=keep*(1.-clamp(c.a-1.,0.,1.));if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))||p.w<=0.)w=0.;
+vec3 o=k;if(w>0.){vec3 e=Y(T(max(past(u).rgb,0.))),g=.5*(a+b),r=.5*(b-a)+1e-4,v=e-g,n=abs(v/r);float l=max(n.x,max(n.y,n.z));if(l>1.)e=g+v/l;o=mix(k,e,w);}
+vec3 x=I(max(Q(o),0.));
+frag=vec4(x,min(c.a,1.));
+}`, { t: { value: null }, h: { value: null }, z: { value: null }, back: { value: new T3.Matrix4() }, mine: { value: new T3.Matrix4() }, px: { value: new T3.Vector2() }, keep: { value: 0 } });
+    // тени в углах и под предметами: по глубине смотрим, что вокруг закрывает небо
+    this.nook = screen(`uniform sampler2D z;uniform mat4 inv;uniform vec2 px;uniform float f,turn;vec3 P(vec2 u){vec4 q=inv*vec4(vec3(u,textureLod(z,u,0.).r)*2.-1.,1.);return q.xyz/q.w;}
+void main(){vec3 p=P(uv);float d=-p.z;if(d>110.){frag=vec4(1.);return;}vec3 a=P(uv+vec2(px.x,0.))-p,a2=p-P(uv-vec2(px.x,0.)),b=P(uv+vec2(0.,px.y))-p,b2=p-P(uv-vec2(0.,px.y));if(abs(a2.z)<abs(a.z))a=a2;if(abs(b2.z)<abs(b.z))b=b2;vec3 n=normalize(cross(a,b));
+float R=.35+d*.035,s=0.,j=fract(52.9829189*fract(dot(gl_FragCoord.xy+turn*5.588238,vec2(.06711056,.00583715))));vec2 r=min(vec2(f*px.x/px.y,f)*R/d,vec2(.16,.2));for(int i=0;i<N;i++){float t=(float(i)+j)*2.39996,l=sqrt((float(i)+.5)/float(N));vec3 v=P(uv+vec2(cos(t),sin(t))*l*r)-p;float q=dot(v,v);s+=max(dot(v,n)-.012*d*.35-.01,0.)/(q+.02*R)*sqrt(R)*max(1.-q/(R*R*2.2),0.);}
+frag=vec4(mix(clamp(1.-s*2.1/float(N),.12,1.),1.,smoothstep(60.,110.,d)));}`, { z: { value: null }, inv: { value: new T3.Matrix4() }, px: { value: new T3.Vector2() }, f: { value: 1 }, turn: { value: 0 } }, { N: 8 });
+    // умножаем кадр на тени; светящееся не темнеет
+    this.shade = screen(`uniform sampler2D t,ao;uniform vec2 px;void main(){vec4 c=textureLod(t,uv,0.);float s=0.;for(int i=0;i<4;i++){vec2 e=vec2(i&1,i>>1)*2.-1.;s+=textureLod(ao,uv+e*px*1.5,0.).r*.25;}float l=max(c.r,max(c.g,c.b));frag=vec4(c.rgb*mix(s,1.,smoothstep(.25,1.6,l)),c.a);}`, { t: { value: null }, ao: { value: null }, px: { value: new T3.Vector2() } });
     this.final = screen(`uniform sampler2D t,b,rays,tN;uniform vec2 res,src;uniform float ev,bk,T,spd,lens,night,rk,flash;uniform vec3 fade;
 vec3 aces(vec3 x){const mat3 A=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);x=A*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.432951)+.238081);return clamp(B*x,0.,1.);}
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){vec2 u=uv,c=uv-.5;
 if(lens>.5){/* редкие капли на стекле камеры, сползают и преломляют */vec2 g=uv*vec2(res.x/res.y,1.)*7.;g.y+=T*.02;vec2 i=floor(g);float r=h(i),l=fract(T*.05+r);if(r>.87){vec2 o=vec2(h(i+3.),h(i+7.)-.25*l)*.6+.2,d=fract(g)-o;float R=.05+.09*h(i+5.),q=length(d*vec2(1.,.85));if(q<R)u-=d*(1.-q/R)*.11*smoothstep(0.,.1,l)*smoothstep(1.,.7,l);}}
 float e=dot(c,c);vec2 ca=c*e*(.0035+.006*spd);vec3 x;vec2 px=1./src;
-#ifdef FXAA
-{vec3 L=vec3(.299,.587,.114);
-#define S(o) (texture(t,u+(o)*px).rgb)
-#define Y(q) dot(q/(1.+q),L)
-vec3 m=S(vec2(0.));float a1=Y(S(vec2(-1.,-1.))),b1=Y(S(vec2(1.,-1.))),c1=Y(S(vec2(-1.,1.))),d1=Y(S(vec2(1.,1.))),m1=Y(m),lo=min(m1,min(min(a1,b1),min(c1,d1))),hi=max(m1,max(max(a1,b1),max(c1,d1)));if(hi-lo<max(.02,hi*.1))x=m;else{vec2 d=vec2(-((a1+b1)-(c1+d1)),(a1+c1)-(b1+d1));float rd=max((a1+b1+c1+d1)*.03125,.0078);d=clamp(d/(min(abs(d.x),abs(d.y))+rd),-6.,6.);vec3 A=.5*(S(d*-.1667)+S(d*.1667)),B=A*.5+.25*(S(d*-.5)+S(d*.5));float q=Y(B);x=q<lo||q>hi?A:B;}}
-#else
 x=vec3(texture(t,u-ca).r,texture(t,u).g,texture(t,u+ca).b);
-#endif
 /* чуть резче после растягивания */
 vec3 nb=(texture(t,u+vec2(px.x,0.)).rgb+texture(t,u-vec2(px.x,0.)).rgb+texture(t,u+vec2(0.,px.y)).rgb+texture(t,u-vec2(0.,px.y)).rgb)*.25;x=max(x+clamp(x-nb,-.12*x,.12*x)*.7,0.);
 x+=texture(rays,u).rgb*rk;x+=texture(b,u).rgb*bk;x*=ev*(1.-e*(.75+.35*spd));x=aces(x);
@@ -46,29 +59,34 @@ x=pow(max(x,0.),vec3(1./2.2));x+=(h(uv*res+fract(T)*91.)-.5)*(.022*(1.-y)+.006);
   }
   setQuality(id) {
     const q = this.q = QUALITY[id]; this.level = id; setDefines({ HEADN: q.heads, CARN: q.cars, SHQ: q.shq, TAPS: q.taps, DETAIL: q.detail, RINGS: q.rings, ...(q.vol ? { VOL: q.vol } : {}) });
-    this.blur.material.defines = { N: Math.max(1, q.blur) }; this.blur.material.needsUpdate = true; this.final.material.defines = q.msaa ? {} : { FXAA: 1 }; this.final.material.needsUpdate = true; this.scale = 1; this.times.length = 0;
+    this.blur.material.defines = { N: Math.max(1, q.blur) }; this.blur.material.needsUpdate = true; this.nook.material.defines = { N: q.ao || 1 }; this.nook.material.needsUpdate = true; this.cap = 1; this.hold = 20; this.scale = 1; this.times.length = 0;
     if (this.cube) this.cube.dispose(); this.cube = new T3.WebGLCubeRenderTarget(q.cube, { type: T3.HalfFloatType, generateMipmaps: true, minFilter: T3.LinearMipmapLinearFilter, magFilter: T3.LinearFilter }); this.eye = new T3.CubeCamera(.4, 900, this.cube); this.eye.layers.set(2); this.eye.children.forEach(c => c.layers.set(2)); this.eye.coordinateSystem = this.R.coordinateSystem; this.eye.updateCoordinateSystem(); U.tEnv.value = this.cube.texture; this.face = 0; this.fresh = 2; this.resize(true); if (this.onQuality) this.onQuality(q, id);
   }
   resize(force) {
     const w = innerWidth, h = innerHeight, q = this.q, lines = Math.min(h * Math.min(devicePixelRatio || 1, 2), q.lines), H = Math.round(lines / 2) * 2, W = Math.round(H * w / h / 2) * 2; if (!force && W === this.W && H === this.H && this.made === this.scale) return; this.W = W; this.H = H; this.made = this.scale; this.R.setSize(W, H, false);
-    const rw = this.rw = Math.max(64, Math.round(W * this.scale / 2) * 2), rh = this.rh = Math.max(64, Math.round(H * this.scale / 2) * 2); for (const k of ['hdr', 'soft', 'refl']) if (this[k]) { if (this[k].depthTexture) this[k].depthTexture.dispose(); this[k].dispose(); this[k] = null; } (this.chain || []).flat().forEach(t => t.dispose());
-    const depth = new T3.DepthTexture(rw, rh, T3.UnsignedIntType); this.hdr = new T3.WebGLRenderTarget(rw, rh, { ...HALF, depthBuffer: true, depthTexture: depth, samples: q.msaa }); if (q.blur) this.soft = new T3.WebGLRenderTarget(rw, rh, HALF);
-    this.refl = new T3.WebGLRenderTarget(Math.round(rw * q.refl), Math.round(rh * q.refl), { ...HALF, depthBuffer: true, generateMipmaps: true, minFilter: T3.LinearMipmapLinearFilter }); this.chain = []; for (let i = 0, a = rw >> 1, b = rh >> 1; i < q.bloom && b > 6; i++, a >>= 1, b >>= 1) this.chain.push([new T3.WebGLRenderTarget(a, b, HALF), new T3.WebGLRenderTarget(a, b, HALF)]);
-    this.camera.aspect = w / h; this.fresh = 2; if (this.onSize) this.onSize(rw, rh);
+    const rw = this.rw = Math.max(64, Math.round(W * this.scale / 2) * 2), rh = this.rh = Math.max(64, Math.round(H * this.scale / 2) * 2); for (const k of ['hdr', 'soft', 'refl', 'ao', 'lit', 'h0', 'h1', 'r0', 'r1']) if (this[k]) { if (this[k].depthTexture) this[k].depthTexture.dispose(); this[k].dispose(); this[k] = null; } (this.chain || []).flat().forEach(t => t.dispose());
+    const depth = new T3.DepthTexture(rw, rh, T3.UnsignedIntType); this.hdr = new T3.WebGLRenderTarget(rw, rh, { ...HALF, depthBuffer: true, depthTexture: depth, samples: q.msaa }); if (q.blur) this.soft = new T3.WebGLRenderTarget(rw, rh, HALF); this.h0 = new T3.WebGLRenderTarget(rw, rh, HALF); this.h1 = new T3.WebGLRenderTarget(rw, rh, HALF); if (q.ao) { this.ao = new T3.WebGLRenderTarget(rw >> 1, rh >> 1, { minFilter: T3.LinearFilter, magFilter: T3.LinearFilter, depthBuffer: false }); this.lit = new T3.WebGLRenderTarget(rw, rh, HALF); }
+    const mw = Math.round(rw * q.refl), mh = Math.round(rh * q.refl), soft = { ...HALF, generateMipmaps: true, minFilter: T3.LinearMipmapLinearFilter }; this.refl = new T3.WebGLRenderTarget(mw, mh, { ...HALF, depthBuffer: true, depthTexture: new T3.DepthTexture(mw, mh, T3.UnsignedIntType) }); this.r0 = new T3.WebGLRenderTarget(mw, mh, soft); this.r1 = new T3.WebGLRenderTarget(mw, mh, soft); this.chain = []; for (let i = 0, a = rw >> 1, b = rh >> 1; i < q.bloom && b > 6; i++, a >>= 1, b >>= 1) this.chain.push([new T3.WebGLRenderTarget(a, b, HALF), new T3.WebGLRenderTarget(a, b, HALF)]);
+    this.camera.aspect = w / h; this.fresh = 2; this.was = {}; if (this.onSize) this.onSize(rw, rh);
   }
   /** Камера под дорогой смотрит вверх на тот же мир */
   reflect() {
     const c = this.camera, m = this.mirror, d = new T3.Vector3(); c.getWorldDirection(d); m.position.set(c.position.x, -c.position.y, c.position.z); m.up.set(0, 1, 0).applyQuaternion(c.quaternion); m.up.y *= -1; m.lookAt(m.position.x + d.x, m.position.y - d.y, m.position.z + d.z); m.projectionMatrix.copy(c.projectionMatrix); m.projectionMatrixInverse.copy(c.projectionMatrixInverse); m.updateMatrixWorld(true); this.shift.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse); return this.shift;
   }
+  /** Сдвиг картинки на долю точки: восемь мест по кругу */
+  nudge(c, w, h) { const i = this.frame % 8, e = c.projectionMatrix.elements; e[8] += (HALTON[i][0] - .5) * 2 / w; e[9] += (HALTON[i][1] - .5) * 2 / h; }
+  /** Сложить новый кадр с прошлыми. id: 'h' сам кадр, 'r' отражение */
+  gather(id, src, from, now, keep) { const u = this.settle.uniforms, a = this.frame & 1, to = this[id + a], m = this.was[id]; u.t.value = src; u.h.value = this[id + (1 - a)].texture; u.z.value = from.depthTexture; u.px.value.set(1 / to.width, 1 / to.height); u.back.value.copy(m || now).multiply(now.clone().invert()); u.keep.value = m && !this.fresh ? keep : 0; const o = this.mine?.matrixWorld, k = this.was[id + '*'], v = u.mine.value.copy(u.back.value); if (o && k) v.copy(m || now).multiply(k).multiply(o.clone().invert()).multiply(now.clone().invert()); this.was[id + '*'] = o ? o.clone() : null; this.was[id] = now; this.settle.draw(this.R, to); return to.texture; }
   pass(to, camera, pass) { const R = this.R; U.uPass.value = pass; R.setRenderTarget(to); R.clear(true, true, false); R.render(this.scene, camera); U.uPass.value = 0; }
   render(t, world) {
-    const R = this.R, q = this.q, c = this.camera; this.frame++; U.uT.value = t; R.info.reset(); c.updateProjectionMatrix(); c.updateMatrixWorld(true); this.scene.updateMatrixWorld(); U.uRes.value.set(this.rw, this.rh); U.uEye.value.copy(c.position);
+    const R = this.R, q = this.q, c = this.camera; this.frame++; U.uFrame.value = this.frame % 64; U.uT.value = t; R.info.reset(); c.updateProjectionMatrix(); c.updateMatrixWorld(true); this.scene.updateMatrixWorld(); U.uRes.value.set(this.rw, this.rh); U.uEye.value.copy(c.position);
     if (world.shadows) world.shadows.render(R, c, this.focus);
     // окружение снимается по одной-шести граням за кадр
     if (this.focus && (this.fresh || this.frame % q.cubeEvery === 0)) { const hide = this.hidden; if (hide) hide.visible = false; if (this.fresh || this.face === 0) { this.eye.position.copy(this.focus); this.eye.updateMatrixWorld(true); } const n = this.fresh ? 6 : q.faces, tex = this.cube.texture; tex.generateMipmaps = false; U.uPass.value = 2; U.tEnv.value = this.blank; for (let i = 0; i < n; i++) { tex.generateMipmaps = this.face === 5; R.setRenderTarget(this.cube, this.face); R.clear(true, true, false); R.render(this.scene, this.eye.children[this.face]); this.face = (this.face + 1) % 6; } U.uPass.value = 0; U.tEnv.value = tex; if (hide) hide.visible = true; }
-    if (world.mirror && world.mirror.visible !== false) { const m = this.reflect(); world.roadMaterial.uniforms.uReflM.value.copy(m); this.pass(this.refl, this.mirror, 1); world.roadMaterial.uniforms.tRefl.value = this.refl.texture; }
-    this.pass(this.hdr, c, 0);
-    const now = new T3.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); let src = this.hdr.texture;
+    if (world.mirror && world.mirror.visible !== false) { const m = this.reflect(); world.roadMaterial.uniforms.uReflM.value.copy(m); const M = this.mirror, at = new T3.Matrix4().multiplyMatrices(M.projectionMatrix, M.matrixWorldInverse); this.nudge(M, this.refl.width, this.refl.height); this.pass(this.refl, M, 1); world.roadMaterial.uniforms.tRefl.value = this.gather('r', this.refl.texture, this.refl, at, .9); }
+    const now = new T3.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.nudge(c, this.rw, this.rh); this.pass(this.hdr, c, 0); let src = this.hdr.texture;
+    if (q.ao) { const n = this.nook.uniforms, s = this.shade.uniforms; n.z.value = this.hdr.depthTexture; n.inv.value.copy(c.projectionMatrix).invert(); n.px.value.set(1 / this.rw, 1 / this.rh); n.f.value = c.projectionMatrix.elements[5] * .5; n.turn.value = U.uFrame.value; this.nook.draw(R, this.ao); s.t.value = src; s.ao.value = this.ao.texture; s.px.value.set(2 / this.rw, 2 / this.rh); this.shade.draw(R, this.lit); src = this.lit.texture; }
+    c.updateProjectionMatrix(); src = this.gather('h', src, this.hdr, now, .9);
     if (q.blur && this.soft) { const u = this.blur.uniforms; u.t.value = src; u.z.value = this.hdr.depthTexture; u.back.value.copy(this.fresh ? now : this.last).multiply(now.clone().invert()); u.shut.value = this.shutter; u.res.value.set(this.rw, this.rh); this.blur.draw(R, this.soft); src = this.soft.texture; } this.last.copy(now);
     const f = this.final.uniforms; if (world.rays && q.vol) { f.rays.value = world.rays.draw(R, this.hdr.depthTexture, now); f.rk.value = 1; } else { f.rays.value = this.chain[0][0].texture; f.rk.value = 0; }
     let from = src, sw = this.rw, sh = this.rh; const d = this.down.uniforms, u = this.up.uniforms; this.chain.forEach(([a], i) => { d.t.value = from; d.px.value.set(1 / sw, 1 / sh); d.first.value = i ? 0 : 1; this.down.draw(R, a); from = a.texture; sw = a.width; sh = a.height; }); let top = this.chain[this.chain.length - 1][0]; for (let i = this.chain.length - 2; i >= 0; i--) { const [a, b] = this.chain[i]; u.t.value = top.texture; u.b.value = a.texture; u.px.value.set(1 / top.width, 1 / top.height); u.k.value = .92; this.up.draw(R, b); top = b; }
@@ -78,10 +96,10 @@ x=pow(max(x,0.),vec3(1./2.2));x+=(h(uv*res+fract(T)*91.)-.5)*(.022*(1.-y)+.006);
   /** Одинокие слепящие точки на машине игрока: яркая точка, вокруг которой в двух шагах темно */
   specks() { const w = this.rw, h = this.rh, d = new Uint16Array(w * h * 4), f = T3.DataUtils.fromHalfFloat; this.R.readRenderTargetPixels(this.hdr, 0, 0, w, h, d); const v = (x, y) => { const k = (y * w + x) * 4; return Math.max(f(d[k]), f(d[k + 1]), f(d[k + 2])); }; let n = 0; for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) { if (f(d[(y * w + x) * 4 + 3]) > .02) continue; const a = v(x, y); if (a < 2) continue; let m = 0; for (const [i, j] of [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, 2], [2, -2], [-2, -2]]) m += v(x + i, y + j) / 8; if (a > m * 7) n++; } return n; }
   broken() { const d = new Uint16Array(this.rw * this.rh * 4); this.R.readRenderTargetPixels(this.hdr, 0, 0, this.rw, this.rh, d); let n = 0; for (let i = 0; i < d.length; i++) if (i % 4 < 3 && (d[i] & 0x7c00) === 0x7c00) n++; return n; }
-  /** Разрешение подстраивается под частоту: сначала оно, и только потом уровень. ms: сколько занял кадр */
+  /** Разрешение подстраивается под частоту: сначала оно, и только потом уровень. ms: сколько занял кадр. Высота, на которой не справились, запоминается: туда снова пробуем нескоро, иначе чёткость качается */
   pace(ms, target = 1000 / 58) {
     const L = this.times; L.push(ms); if (L.length < 45) return null; const s = L.slice().sort((a, b) => a - b), mid = s[22]; L.length = 0; const was = this.scale;
-    if (mid > target * 1.13) this.scale = Math.max(this.q.floor, this.scale * clamp(Math.sqrt(target / mid), .8, .96)); else if (mid < target * .99 && s[40] < target * 1.25) this.scale = Math.min(1, this.scale + .025); if (Math.abs(this.scale - was) > .012) this.resize(true); else this.scale = was; return { mid, bad: s[40], floor: this.scale <= this.q.floor + .01 };
+    if (this.rest > 0 && --this.rest === 0) this.cap = 1; if (mid > target * 1.13) { this.cap = Math.max(this.q.floor, was - .03); this.rest = this.hold; this.hold = Math.min(160, this.hold * 2); this.scale = Math.max(this.q.floor, this.scale * clamp(Math.sqrt(target / mid), .8, .96)); } else if (mid < target * .99 && s[40] < target * 1.25) this.scale = Math.min(this.cap, this.scale + .025); if (Math.abs(this.scale - was) > .012) this.resize(true); else this.scale = was; return { mid, bad: s[40], floor: this.scale <= this.q.floor + .01 };
   }
 }
 /** С какого уровня начать: по имени видеокарты */

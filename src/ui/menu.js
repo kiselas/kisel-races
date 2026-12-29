@@ -7,6 +7,8 @@ import { QUALITY } from '../render/stage.js';
 import { settings, best, save } from '../store.js';
 import { trackOf } from '../session.js';
 
+// сайт, где лежит игра, может назвать адрес своего раздела игр: <meta name="games-home" content="/games">
+const home = document.querySelector('meta[name=games-home]')?.content;
 const STATS = ['Скорость', 'Повороты', 'Тормоза'], ids = Object.keys(VEHICLES);
 const COLOR_NAMES = { '#8c0f16': 'вишнёвый', '#c2151b': 'красный', '#d8a013': 'янтарный', '#1c3f8f': 'синий', '#e6e4de': 'белый', '#1f4a3a': 'тёмно-зелёный', '#d4531a': 'рыжий', '#23262d': 'графитовый', '#6b2a86': 'сливовый' };
 export const colorOf = id => settings.colors[id] || VEHICLES[id].color;
@@ -28,7 +30,7 @@ export function garage(root, on) {
   box.append(logo(),
     el('section.ride', {}, kind, el('div.name', {}, el('button.arrow', { type: 'button', 'aria-label': 'Предыдущая', onclick: () => turn(-1) }, '‹'), name, el('button.arrow', { type: 'button', 'aria-label': 'Следующая', onclick: () => turn(1) }, '›')), about, stats, swatches, rec),
     el('section.plan', {}, el('div.tracks', {}, tracks), el('div.levels', { role: 'group', 'aria-label': 'Соперники' }, el('small', {}, 'Соперники'), Object.entries(LEVELS).map(([id, L]) => el('button', { type: 'button', 'data-set': 'level', 'data-v': id, onclick: choose('level', id) }, L.name)))),
-    el('div.start', {}, el('button.go', { type: 'button', onclick: () => on.go() }, 'На старт')), el('button.quiet.gear-up', { type: 'button', onclick: () => on.settings() }, 'Настройки'));
+    el('div.start', {}, el('button.go', { type: 'button', onclick: () => on.go() }, 'На старт')), el('nav.top', {}, home && el('a.quiet', { href: home }, 'Игротека'), el('button.quiet', { type: 'button', onclick: () => on.settings() }, 'Настройки')));
   root.append(box); show(); return { box, turn, show, busy(v) { box.classList.toggle('busy', v); }, free() { box.remove(); } };
 }
 

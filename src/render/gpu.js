@@ -7,7 +7,7 @@ const v3 = (x = 0, y = 0, z = 0) => ({ value: new T3.Vector3(x, y, z) }), v4 = (
 
 /** Данные кадра: одна и та же ссылка лежит во всех материалах */
 export const U = {
-  uT: f(0), uPass: f(0), uWet: f(0), uRain: f(0), uRes: { value: new T3.Vector2(1, 1) }, uEye: v3(), // uEye: глаз игрока, даже когда рисуется тень
+  uT: f(0), uPass: f(0), uFrame: f(0), uWet: f(0), uRain: f(0), uRes: { value: new T3.Vector2(1, 1) }, uEye: v3(), // uEye: глаз игрока, даже когда рисуется тень
   uSunD: v3(0, 1, 0), uSunC: v3(), uZen: v3(), uHor: v3(), uGnd: v3(), uFogC: v3(), uFog: v4(0, 0, 0, 0), // густота, спад по высоте, свечение к солнцу, свечение от огней
   tNoise: f(null), tLight: f(null), uLightR: v4(0, 0, 1, 1), tEnv: f(null), uEnvK: f(1), tRefl: f(null), uReflM: { value: new T3.Matrix4() }, uReflK: f(0),
   uCar: list(CARS, T3.Vector4), uCar2: list(CARS, T3.Vector4), uHeadP: list(HEADS, T3.Vector4), uHeadD: list(HEADS, T3.Vector4),
@@ -28,7 +28,7 @@ export function noiseTexture() {
 export const COMMON = `
 precision highp float;precision highp int;precision highp sampler2DShadow;
 #define PI 3.14159265
-uniform float uT,uWet,uRain,uEnvK,uReflK,uShK;uniform int uPass;uniform vec2 uRes;
+uniform float uFrame,uT,uWet,uRain,uEnvK,uReflK,uShK;uniform int uPass;uniform vec2 uRes;
 uniform vec3 uSunD,uSunC,uZen,uHor,uGnd,uFogC,cameraPosition,uEye;uniform vec4 uFog,uLightR;
 uniform sampler2D tNoise,tLight;uniform samplerCube tEnv;
 uniform vec4 uCar[${CARS}],uCar2[${CARS}],uHeadP[${HEADS}],uHeadD[${HEADS}];
@@ -37,7 +37,8 @@ float h12(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return f
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float nz(vec2 p){return texture(tNoise,p).r;}
 float fine(vec2 p){return texture(tNoise,p).g;}
-float dith(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+/* зерно выборок каждый кадр другое: накопление кадров превращает его в ровный тон */
+float dith(vec2 p){return fract(52.9829189*fract(dot(p+uFrame*5.588238,vec2(.06711056,.00583715))));}
 vec3 lin(vec3 c){return c*c*(c*.305306+.682171)+c*.012523;}
 /* свет фонарей и вывесок, собранный на карту сверху */
 vec3 lamps(vec2 p){return texture(tLight,(p-uLightR.xy)*uLightR.zw).rgb;}
@@ -55,7 +56,7 @@ vec3 beams(vec3 p,vec3 n,float soft){vec3 s=vec3(0.);for(int i=0;i<HEADN;i++){ve
 float g=exp(-x*x*7.)*.6+exp(-x*x*34.)*1.1;g*=smoothstep(.012,-.03,y-.02*smoothstep(0.,.2,x))*exp(-max(-y-.03,0.)*4.5)+.05*exp(-abs(y)*9.);s+=vec3(1.,.95,.86)*P.w*g*(max(dot(n,-d),0.)*(1.-soft)+soft)/(d2*.5+58.);}return s;}
 /* тень и стоп-сигналы машин на дороге */
 void under(vec3 p,out float ao,out vec3 red){ao=1.;red=vec3(0.);for(int i=0;i<CARN;i++){vec4 c=uCar[i],e=uCar2[i];vec2 d=p.xz-c.xy;float q2=dot(d,d);if(q2>90.||abs(p.y-e.w)>3.)continue;vec2 l=vec2(d.x*c.w-d.y*c.z,d.x*c.z+d.y*c.w);vec2 q=abs(l)-e.xy*.86;float b=length(max(q,0.))+min(max(q.x,q.y),0.);ao*=1.-.93*smoothstep(.5,-.32,b);
-vec2 t=vec2(max(abs(l.x)-e.x*.7,0.),l.y+e.y+.35);float a=step(t.y,.35);red+=vec3(1.,.035,.02)*e.z*a/(1.+dot(t,t)*1.5)*smoothstep(8.,2.,-t.y);}}
+vec2 t=vec2(max(abs(l.x)-e.x*.7,0.),l.y+e.y+.35);/* свет расходится назад клином, без резкого края у бампера */float z=max(-t.y,0.);t.x/=1.+z*.45;red+=vec3(1.,.035,.02)*e.z*smoothstep(.55,-1.3,t.y)/(1.+t.x*t.x*2.2+z*z*.8)*smoothstep(8.,2.,z);}}
 `;
 const SHADOW = `
 #ifdef SUN

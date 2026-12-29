@@ -30,7 +30,7 @@ small { font-size: 1.15rem; color: var(--dim); font-weight: 600; }
 .plan { grid-area: 3 / 1 / 4 / 3; display: flex; align-items: end; gap: 2.4rem; } .tracks { display: flex; gap: .9rem; }
 .track { display: grid; grid-template-columns: 5.4rem 1fr; gap: .9rem; align-items: center; text-align: left; width: 20.5rem; padding: .7rem .9rem; background: rgba(12,13,18,.74); } .track b { display: block; font-size: 1.9rem; font-weight: 800; line-height: 1; } .track small { line-height: 1.12; display: block; margin-top: .25rem; } .track svg { width: 5.4rem; height: 5.4rem; fill: none; stroke: var(--dim); stroke-width: 5; stroke-linejoin: round; } .track[aria-pressed=true] { background: var(--bone); color: var(--ink); } .track[aria-pressed=true] small { color: #4b4a4c; } .track[aria-pressed=true] svg { stroke: var(--kisel); }
 .levels { display: flex; flex-wrap: wrap; gap: .15rem .2rem; max-width: 22rem; } .levels small { width: 100%; padding-left: .8rem; } .levels button, .choice button { padding: .45rem .8rem; font-weight: 700; font-size: 1.45rem; color: var(--dim); } .levels button:hover, .choice button:hover { color: var(--bone); } .levels [aria-pressed=true], .choice [aria-pressed=true] { background: var(--bone); color: var(--ink) !important; }
-.gear-up { grid-area: 1 / 2; justify-self: end; align-self: start; }
+.top { grid-area: 1 / 2; justify-self: end; align-self: start; display: flex; } a.quiet { text-decoration: none; }
 .start { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; } .garage .start { grid-area: 3 / 2; align-self: end; justify-self: end; z-index: 1; }
 
 /* листы поверх игры */
@@ -64,7 +64,7 @@ table { width: 100%; border-collapse: collapse; font-size: 1.6rem; font-weight: 
 @media (orientation: portrait) {
   .hud.touch .br { top: 9.6rem; } .hud.touch .bc { bottom: auto; top: 18rem; } .r2 { right: max(2.4rem, env(safe-area-inset-right)); bottom: 19rem; }
   :root { font-size: clamp(9px, 2.35vw, 20px); }
-  .garage { grid-template: auto 1fr auto auto / 1fr; background: linear-gradient(0deg, rgba(7,8,12,.95) 38%, transparent 62%, rgba(7,8,12,.6)); } .logo { grid-area: 1 / 1; } .ride { grid-area: 2 / 1; align-self: end; } .plan { grid-area: 3 / 1; flex-direction: column; align-items: stretch; gap: 1rem; } .tracks { flex-direction: column; } .track { width: 100%; } .levels { max-width: none; } .garage .start { grid-area: 4 / 1; justify-self: stretch; } .garage .start .go { width: 100%; } .gear-up { grid-area: 1 / 1; }
+  .garage { grid-template: auto 1fr auto auto / 1fr; background: linear-gradient(0deg, rgba(7,8,12,.95) 38%, transparent 62%, rgba(7,8,12,.6)); } .logo { grid-area: 1 / 1; } .ride { grid-area: 2 / 1; align-self: end; } .plan { grid-area: 3 / 1; flex-direction: column; align-items: stretch; gap: 1rem; } .tracks { flex-direction: column; } .track { width: 100%; } .levels { max-width: none; } .garage .start { grid-area: 4 / 1; justify-self: stretch; } .garage .start .go { width: 100%; } .top { grid-area: 1 / 1; }
   .finish { align-items: end; background: linear-gradient(0deg, rgba(7,8,12,.95) 60%, transparent); } .board h2 { font-size: 5rem; } table { font-size: 1.4rem; } td:nth-child(3) { display: none; } .post { width: 20rem; } .call { font-size: 13rem; }
 }
 @media (max-height: 480px) and (orientation: landscape) { :root { font-size: 2.35vh; } .ride p.rec { display: none; } .garage { gap: .6rem 2rem; } .logo h1 { font-size: 4rem; } .logo p { display: none; } }

@@ -24,8 +24,14 @@ export const prop = () => material({ name: 'prop', vertex: PLAIN, fragment: `in 
 /** Памятники: подсвечены снизу прожекторами. vL.z: сила подсветки, vL.w: 1 тёплая, 0 холодная */
 export const monument = () => material({ name: 'monument', vertex: PLAIN, fragment: `in vec3 vP,vN;in vec4 vC,vL;${LIT}void main(){if(uPass==1&&vP.y<.02)discard;vec3 n=normalize(vN),a=lin(vC.rgb);a*=.76+.48*fine(vP.xz*.09+vP.y*.11);float far=length(cameraPosition-vP);a*=1.-.22*smoothstep(90.,20.,far)*fine(vP.xz*.7+vP.yy*vec2(.9,.4));
 float k=max(dot(n,vec3(-.62,-.4,-.67)),0.)+.75*max(dot(n,vec3(.82,-.36,.44)),0.)+.6*max(dot(n,vec3(-.1,-.4,.91)),0.)+.4*max(dot(n,vec3(.6,-.3,-.74)),0.)+.13+.1*n.y;k*=.62+.76*nz(vec2(vP.x+vP.z,vP.x-vP.z)*.013+vP.y*.004);vec3 w=mix(vec3(.7,.86,1.12),vec3(1.,.8,.56),vL.w);
+/* грань, метры вдоль стены и вверх; чего не видно, то гаснет по размеру точки */
+vec3 fn=cross(dFdx(vP),dFdy(vP));fn/=max(length(fn),1e-9);float side=smoothstep(.45,.25,abs(fn.y));vec2 wl=vec2(dot(vP.xz,normalize(vec2(-fn.z,fn.x)+1e-5)),vP.y);float fw=max(max(fwidth(wl.y),fwidth(wl.x)),1e-3),brick=step(.7,vL.x)*step(a.b*2.2,a.r);
+/* прожекторы у стены: конусы света снизу вверх, выше свет редеет */
+if(vL.z>0.&&side>0.){float y=max(vP.y,0.),h=(fract(wl.x/6.4)-.5)*6.4,o=.7+y*.2;k*=mix(1.,(.62+1.15*exp(-h*h/(o*o))*exp(-y*.045))*(.86+.3*exp(-y*.12)),side*smoothstep(1.6,.4,fw));}
+/* потёки и копоть */
+a*=1.-side*.3*smoothstep(.5,.8,nz(vec2(wl.x*.09,wl.y*.012)))*smoothstep(.9,.2,fw);
 /* кладка: видна вблизи, вдали сливается */
-if(abs(n.y)<.5&&far<46.&&vL.x>.7&&a.r>a.b*2.2){vec2 q=vec2(dot(vP.xz,vec2(-n.z,n.x)),vP.y)/vec2(.52,.17);q.x+=.5*mod(floor(q.y),2.);vec2 e=abs(fract(q)-.5);float j=max(smoothstep(.44,.49,e.x),smoothstep(.34,.46,e.y)),s=smoothstep(46.,16.,far);a*=1.+s*(.4*(h12(floor(q))-.5)-.34*j);}float r=mix(vL.x,vL.x*.6,uWet*sat(n.y));vec3 c=lit(a,n,vP,r,vL.y,1.);float f=vL.z*2.;c+=a*w*f*(k+vL.y*k*k*1.6);frag=vec4(fogged(c,vP),1.);}` });
+if(side>0.&&vL.x>.45){vec2 sz=mix(vec2(1.5,.62),vec2(.52,.17),brick);for(int i=0;i<2;i++){vec2 q=wl/sz;q.x+=.5*mod(floor(q.y),2.);vec2 e=(.5-abs(fract(q)-.5))*sz;float g=.018*(1.+float(i)),j=1.-smoothstep(g,g+max(fw,.012),min(e.x,e.y)),s=side*smoothstep(.5,.16,fw/sz.y);a*=1.+s*(mix(.16,.4,brick)*(h12(floor(q))-.5)-.36*j)*(i==0?1.:.6);if(brick<.5)break;sz=vec2(3.4,1.36);}}float r=mix(vL.x,vL.x*.6,uWet*sat(n.y));vec3 c=lit(a,n,vP,r,vL.y,1.);float f=vL.z*2.;c+=a*w*f*(k+vL.y*k*k*1.6);frag=vec4(fogged(c,vP),1.);}` });
 
 /** Река: тёмная вода берёт то же отражение, что и дорога, только рябью */
 export const water = road => material({ name: 'water', uniforms: { tRefl: road.uniforms.tRefl, uReflM: road.uniforms.uReflM }, vertex: `in vec3 position;out vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, fragment: `uniform sampler2D tRefl;uniform mat4 uReflM;in vec3 vP;void main(){vec3 V=cameraPosition-vP;float far=length(V);V/=far;vec2 p=vP.xz;float t=cameraPosition.y/max(cameraPosition.y-vP.y,.1);vec4 q=uReflM*vec4(mix(cameraPosition,vP,t),1.);vec2 uv=q.xy/q.w;
@@ -95,6 +101,11 @@ float tr=exp(-pow((abs(a-2.)-.8)/.42,2.))*.5+exp(-pow((abs(a-5.6)-.8)/.42,2.))*.
 float ew=fwidth(vL.x)*.7+.004,wr=smoothstep(.2,.5,nz(p*.12)*.6+g1*.5);
 float edge=smoothstep(.075+ew,.075-ew,abs(a-(uHalf-.55))),mid=smoothstep(.06+ew,.06-ew,abs(a-.17)),dash=smoothstep(.07+ew,.07-ew,abs(a-uHalf*.5))*step(fract(s/12.),.36);
 float zs=mod(s-140.,uLen/7.),zeb=step(abs(zs-20.),2.)*step(fract(vL.x/1.2),.5)*step(a,uHalf-.9),stp=step(abs(zs-15.6),.22)*step(a,uHalf-.6);
+float cob=0.,hb=0.;
+#ifdef CITY
+/* брусчатка на Красной площади: камень к камню, вдали сливается в тон */
+{float ss=s>uLen*.5?s-uLen:s;cob=smoothstep(-104.,-102.,ss)*smoothstep(252.,250.,ss);if(cob>0.){vec2 q=vec2(vL.x/.21,s/.34);q.y+=.5*mod(floor(q.x),2.);vec2 i=floor(q),e=abs(fract(q)-.5),fq=fwidth(vec2(vL.x/.21,s/.34));float near=smoothstep(.75,.2,max(fq.x,fq.y)),hs=h12(i),jn=max(smoothstep(.36,.48,e.x),smoothstep(.4,.48,e.y));vec3 st=vec3(.105,.098,.096)*(.62+.7*mix(.5,hs,near))*(.8+.45*pt);st=mix(st,st*vec3(1.12,.95,.88),step(.7,hs)*near);c=mix(c,st*(1.-.72*jn*near),cob);hb=(1.-jn)*near*cob;r=mix(r,.7,cob);}}
+#endif
 float ln=max(max(edge,dash),max(mid,max(zeb,stp)));ln*=1.-step(abs(zs-20.),2.4)*(1.-step(.01,max(zeb,0.)))*step(a,uHalf-.8);
 #ifdef SUN
 {float one=smoothstep(.075+ew,.075-ew,a)*max(step(fract(s/9.),.62),step(.5,sin(s*.013)));ln=max(edge*.9,one);}
@@ -112,7 +123,7 @@ float lay=0.;for(int k=0;k<2;k++){vec2 q=p*(3.5+float(k)*1.6)+float(k)*9.7,i=flo
 #endif
 /* вода: плёнка везде, лужи в низких местах */
 float low=nz(vec2(vL.x*.017+.2,s*.0052))*.55+big*.35+.1*tr+.1*smoothstep(uHalf-2.4,uHalf,a)+.05*(g1-.5),pud=smoothstep(.485,.56,low)*uWet;c*=1.-.42*uWet;
-vec3 nn=bump(n,vP,(.0042*gr+.0016*g2)*(1.-pud));vec2 rg=rings(p,far);float wv=nz(p*.09+uT*vec2(.021,.013))-nz(p*.11-uT*vec2(.017,.02));vec3 w=normalize(vec3(rg.x+wv*.012,1.,rg.y+wv*.012));nn=normalize(mix(nn,w,max(pud,.35*uWet)));
+pud*=1.-.45*cob*(1.-hb);float grit=smoothstep(26.,5.,far);vec3 nn=bump(n,vP,(.0042*gr+.0016*g2)*(1.-pud)*grit+hb*.0024*(1.-pud*.7));vec2 rg=rings(p,far);float wv=nz(p*.09+uT*vec2(.021,.013))-nz(p*.11-uT*vec2(.017,.02));vec3 w=normalize(vec3(rg.x+wv*.012,1.,rg.y+wv*.012));nn=normalize(mix(nn,w,max(pud,.35*uWet)));
 float ao;vec3 red;under(vP,ao,red);
 #ifdef CITY
 vec3 L=lamps(p);
@@ -127,8 +138,9 @@ vec3 col=c*dif;
 if(uPass==0){
 #ifdef CITY
 /* мокрая дорога тянет каждый огонь в полосу к глазу: выборки идут вверх и вниз */
-vec2 uv=vR.xy/vR.w;vec2 t=nn.xz-n.xz;float calm=1./(1.+far*.05);vec3 rt=normalize(cross(V,n));vec3 fw=normalize(vec3(V.x,0.,V.z));uv+=vec2(dot(t,rt.xz)*.35,dot(t,fw.xz)*.55)*(.18+calm);
-float rough=mix(.52,.035,pud),j=(dith(gl_FragCoord.xy)-.5)*.7;vec3 sum=vec3(0.);float ws=0.;for(int i=0;i<TAPS;i++){float k=(float(i)+j-float(TAPS-1)*.5)/(float(TAPS)*.5),gg=exp(-k*k*2.4);vec2 q=uv+vec2(sin(k*19.)*.003,k*.17)*rough*(1.25-.45*calm);sum+=min(textureLod(tRefl,clamp(q,.002,.998),rough*5.2).rgb,vec3(30.))*gg;ws+=gg;}sum/=ws;
+vec2 uv=vR.xy/vR.w;/* мелкое зерно не двигает отражение, а размывает его: иначе каждая точка берёт свой огонь и всё искрит */
+vec2 t=nn.xz-n.xz;t*=1./(1.+length(t)*mix(9.,2.,pud));float calm=1./(1.+far*.05);vec3 rt=normalize(cross(V,n));vec3 fw=normalize(vec3(V.x,0.,V.z));uv+=vec2(dot(t,rt.xz)*.35,dot(t,fw.xz)*.55)*(.18+calm);
+float rough=mix(.52,.05,pud),j=dith(gl_FragCoord.xy)-.5;vec3 sum=vec3(0.);float ws=0.;for(int i=0;i<TAPS;i++){float k=(float(i)+j-float(TAPS-1)*.5)/(float(TAPS)*.5),gg=exp(-k*k*2.4);vec2 q=uv+vec2(sin(k*19.)*.003,k*.17)*rough*(1.25-.45*calm);sum+=min(textureLod(tRefl,clamp(q,.002,.998),rough*5.2+.35).rgb,vec3(30.))*gg;ws+=gg;}sum/=ws;
 float nv=sat(dot(normalize(mix(nn,n,.45)),V)),F=.02+.98*pow(1.-nv,5.);F=sat(F*1.5+.05*(1.-rough))*mix(.62,1.,pud)*uWet*uReflK;col=mix(col,sum,F*mix(1.,ao,.75));col+=red*.05*pud;
 #else
 float F=.04*pow(1.-sat(dot(nn,V)),4.);col+=mix(uHor,uZen,.4)*F+uSunC*sunVis(vP,n)*ggx(nn,V,uSunD,.55)*.05;
@@ -182,7 +194,7 @@ float m=dot(d,uSunD);if(uPass!=2)c+=uSunC*(smoothstep(.99985,.99993,m)*14.+.5*po
 #endif
 frag=vec4(c,1.);}` });
 
-export const plate = map => material({ name: 'plate', uniforms: { tMap: { value: map } }, vertex: `in vec3 position,normal;in vec2 uv;out vec3 vP,vN;out vec2 vU;void main(){vP=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*normal;vU=uv;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, fragment: `uniform sampler2D tMap;in vec3 vP,vN;in vec2 vU;${LIT}void main(){vec3 c=lin(texture(tMap,vU).rgb);frag=vec4(fogged(lit(c,normalize(vN),vP,.5,0.,1.)+c*.05,vP),0.);}` });
+export const plate = map => material({ name: 'plate', uniforms: { tMap: { value: map } }, vertex: `in vec3 position,normal;in vec2 uv;out vec3 vP,vN;out vec2 vU;void main(){vP=(modelMatrix*vec4(position,1.)).xyz;vN=mat3(modelMatrix)*normal;vU=uv;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`, fragment: `uniform sampler2D tMap;in vec3 vP,vN;in vec2 vU;${LIT}void main(){vec3 c=lin(texture(tMap,vU,-1.).rgb);frag=vec4(fogged(lit(c,normalize(vN),vP,.5,0.,1.)+c*.05,vP),0.);}` });
 
 /** Лесная земля: обочина из гравия, трава у дороги, дальше хвоя, мох и листья. lane.x: сколько метров до оси */
 export const ground = () => material({ name: 'ground', uniforms: { uHalf: { value: 5.6 } }, vertex: `in vec3 position,normal;in vec2 lane;out vec3 vP,vN;out vec2 vL;void main(){vP=position;vN=normal;vL=lane;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,

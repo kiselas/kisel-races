@@ -7,12 +7,10 @@ import * as surf from './surfaces.js';
 import { leafAtlas, treeMaterial, farMaterial, grassMaterial, shootTrees, KINDS } from './trees.js';
 import { makeShadows, makeRays } from './shadows.js';
 import { random, clamp, smooth, lerp, hash } from '../game/math.js';
-import { VERST } from '../game/track.js';
+import { VERST, verge } from '../game/track.js';
 
 const CELL = 4, CHUNK = 80, SUN = [-.52, .4, .76];
 const noise = (x, z, s) => { const X = Math.floor(x), Z = Math.floor(z), u = smooth(x - X), v = smooth(z - Z), h = (i, j) => hash(X + i + s * 977, Z + j); return lerp(lerp(h(0, 0), h(1, 0), u), lerp(h(0, 1), h(1, 1), u), v) - .5; };
-/** Как земля уходит от края дороги: плоская обочина, потом канавка */
-const verge = d => -.03 - .1 * smooth((d - 5.6) / 2) - .3 * smooth((d - 9.8) / 1.6) + .16 * smooth((d - 11.8) / 1.6);
 
 export function buildForest(T, scene, { stage }) {
   const W = { kind: 'SUN', group: new T3.Group(), glows: [], cones: [] }, G = W.group, rnd = random(31); scene.add(G); const trash = [], own = o => (trash.push(o), o);

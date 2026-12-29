@@ -1,24 +1,20 @@
-// Музыка собирается на ходу из осцилляторов: город едет под ночной синтвейв, лес под перебор струн.
-const hz = n => 440 * 2 ** ((n - 69) / 12);
-const SONGS = {
-  city: { bpm: 104, chords: [[45, 57, 60, 64, 67], [41, 57, 60, 65, 69], [48, 55, 60, 64, 71], [43, 55, 59, 62, 69]], drums: true, arp: [0, 2, 1, 3, 2, 1, 3, 2], lead: [[0, 76, 6], [8, 74, 3], [12, 72, 4], [32, 76, 4], [38, 79, 5], [46, 74, 8]] },
-  forest: { bpm: 92, chords: [[50, 57, 62, 66, 69], [47, 54, 59, 62, 69], [43, 55, 59, 62, 66], [45, 57, 61, 64, 71]], drums: false, arp: [0, 1, 2, 3, 1, 2, 3, 2], lead: [[4, 78, 5], [12, 76, 3], [20, 74, 6], [36, 73, 4], [44, 74, 4], [52, 69, 8]] },
-};
-export function makeMusic(ctx, out) {
-  const bus = ctx.createGain(), soft = ctx.createBiquadFilter(), delay = ctx.createDelay(1), loop = ctx.createGain(), send = ctx.createGain(); let vol = 0, low = false, timer = 0, song = null, step = 0, next = 0; bus.gain.value = 0; soft.type = 'lowpass'; soft.frequency.value = 9000; loop.gain.value = .34; send.gain.value = .26; bus.connect(soft).connect(out); send.connect(delay).connect(loop).connect(delay); delay.connect(bus);
-  const nb = ctx.createBuffer(1, ctx.sampleRate * .3, ctx.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const voice = (type, f, t, len, v, { cut = 2000, to = cut, q = 1, det = 0, a = .006, echo = false } = {}) => { const o = ctx.createOscillator(), g = ctx.createGain(), b = ctx.createBiquadFilter(); o.type = type; o.frequency.value = f; o.detune.value = det; b.type = 'lowpass'; b.Q.value = q; b.frequency.setValueAtTime(cut, t); b.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setTargetAtTime(0, t + Math.max(a, len * .5), len * .22); o.connect(b).connect(g).connect(bus); if (echo) g.connect(send); o.start(t); o.stop(t + len * 1.8 + .1); };
-  const hit = (t, len, v, type, f) => { const s = ctx.createBufferSource(), g = ctx.createGain(), b = ctx.createBiquadFilter(); s.buffer = nb; b.type = type; b.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(1e-4, t + len); s.connect(b).connect(g).connect(bus); s.start(t); s.stop(t + len + .02); };
-  const kick = t => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .11); g.gain.setValueAtTime(.62, t); g.gain.exponentialRampToValueAtTime(1e-3, t + .3); o.connect(g).connect(bus); o.start(t); o.stop(t + .32); };
-  /** Одна шестнадцатая */
-  const put = (S, n, t, s16) => {
-    const bar = n >> 4, k = n & 15, C = S.chords[bar % 4], part = (bar >> 2) % 4;
-    if (S.drums) { if (part || bar > 1) { if (k % 4 === 0) kick(t); if (k % 8 === 4) hit(t, .17, .2, 'highpass', 1500); if (k % 2 === 0) hit(t, k % 4 === 2 ? .07 : .03, .065, 'highpass', 8000); } if (k % 2 === 0) voice('sawtooth', hz(C[0] - (k % 8 === 6 ? 0 : 12)), t, s16 * 1.7, .2, { cut: 900, to: 160, q: 5 }); if (part !== 0 && k % 2 === 1 || part > 1) voice('square', hz(C[1 + S.arp[n % 8] % 4] + 12), t, s16 * 1.2, .035, { cut: 3200, to: 700, q: 3, echo: true }); }
-    else { if (k % 8 === 0) voice('triangle', hz(C[0] - (k ? 0 : 12) + (k ? 7 : 0)), t, s16 * 7, .22, { cut: 700, to: 200 }); if (k % 2 === 0) { const f = hz(C[1 + S.arp[(n >> 1) % 8]] + (part === 3 && k > 8 ? 12 : 0)); voice('triangle', f, t, s16 * 5, .1, { cut: 4200, to: 380, a: .002, echo: true }); voice('sawtooth', f * 2.002, t, s16 * .8, .018, { cut: 5200, to: 700, a: .001 }); } if (part && k % 4 === 2) hit(t, .05, .03, 'highpass', 6500); if (part > 1 && k % 8 === 0) hit(t, .12, .1, 'lowpass', 190); }
-    if (k === 0) for (const m of C.slice(1, 5)) for (const det of [-7, 8]) voice('sawtooth', hz(m), t, s16 * 15, S.drums ? .019 : .012, { cut: 500, to: S.drums ? 1500 : 900, a: .35, det });
-    if (part > 1) for (const [at, m, len] of S.lead) if (n % 64 === at) { voice('sawtooth', hz(m), t, s16 * len, .05, { cut: 2400, to: 1100, a: .03, det: 5, echo: true }); voice('square', hz(m), t, s16 * len, .02, { cut: 1500, a: .05, det: -6, echo: true }); }
+// Музыка: пять петель, сделанных для этой игры (откуда они, сказано в public/licenses.txt). В гонке две сменяют друг друга.
+// Границы петли в секундах: вокруг неё в файле лежит запас, чтобы добавка декодера не давала щелчка на стыке.
+const LOOPS = { night: [.25, 75.24998, 2], neon: [.25, 46.70764, 3], forest: [.25, 64.19175, 2], grove: [.25, 31.73084, 3], garage: [.25, 42.91812, 1e6] };
+const LISTS = { city: ['night', 'neon'], forest: ['forest', 'grove'], garage: ['garage'] }, FADE = 2.4;
+
+export function makeMusic(ctx, out, base = './') {
+  const bus = ctx.createGain(), soft = ctx.createBiquadFilter(), kept = new Map(); let vol = 0, low = false, heat = 0, list = null, at = 0, now = null, turn = 0; bus.gain.value = 0; soft.type = 'lowpass'; soft.Q.value = .4; soft.frequency.value = 16000; soft.connect(bus).connect(out);
+  const load = name => { if (!kept.has(name)) kept.set(name, fetch(`${base}audio/${name}.mp3`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).catch(() => { kept.delete(name); return null; })); return kept.get(name); };
+  const tune = () => { const t = ctx.currentTime; bus.gain.setTargetAtTime(list ? vol * (low ? .7 : 1) : 0, t, .2); soft.frequency.setTargetAtTime(low ? 480 : 7000 + 12000 * heat, t, .18); };
+  const start = (buffer, name, t, fade) => { const [a, b, turns] = LOOPS[name], s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buffer; s.loop = true; s.loopStart = a; s.loopEnd = b; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + fade); s.connect(g).connect(soft); s.start(t, a); return { s, g, end: t + (b - a) * turns }; };
+  const drop = (q, t, fade) => { if (!q) return; q.g.gain.cancelScheduledValues(t); q.g.gain.setValueAtTime(1, t); q.g.gain.linearRampToValueAtTime(0, t + fade); q.s.stop(t + fade + .05); };
+  /** Следующая вещь списка: загружаем заранее, входит, пока уходит прошлая */
+  const next = async mine => { const name = list[at++ % list.length], b = await load(name); if (mine !== turn || !b) return; const t = Math.max(ctx.currentTime + .05, now ? now.end - FADE : 0), was = now; now = start(b, name, t, was ? FADE : .15); drop(was, t, FADE); if (list.length > 1) { load(list[at % list.length]); wait(mine); } };
+  const wait = mine => { const ms = Math.max(500, (now.end - FADE - 4 - ctx.currentTime) * 1000); setTimeout(() => { if (mine !== turn) return; if (now.end - FADE - ctx.currentTime > 5) wait(mine); else next(mine); }, Math.min(ms, 4000)); };
+  return {
+    level(v) { vol = v; tune(); }, duck(v) { low = v; tune(); }, heat(v) { if (Math.abs(v - heat) > .04) { heat = v; tune(); } }, get playing() { return now && list ? list[(at - 1) % list.length] : ''; },
+    play(name) { const L = LISTS[name]; low = false; if (!L || list === L) return tune(); drop(now, ctx.currentTime, .6); now = null; for (const k of kept.keys()) if (!L.includes(k)) kept.delete(k); list = L; at = 0; next(++turn); tune(); },
+    stop() { turn++; drop(now, ctx.currentTime, .6); now = null; list = null; tune(); },
   };
-  const tick = () => { if (!song || ctx.state !== 'running') { next = Math.max(next, ctx.currentTime + .05); return; } const s16 = 60 / song.bpm / 4; if (next < ctx.currentTime - .3) next = ctx.currentTime + .05; while (next < ctx.currentTime + .22) { put(song, step++, next, s16); next += s16; } };
-  const gain = () => { bus.gain.setTargetAtTime(song ? vol : 0, ctx.currentTime, .25); soft.frequency.setTargetAtTime(low ? 420 : 9000, ctx.currentTime, .15); };
-  return { level(v) { vol = v; gain(); }, duck(v) { low = v; gain(); }, play(name) { const S = SONGS[name]; low = false; if (song === S) return gain(); song = S; step = 0; next = ctx.currentTime + .15; delay.delayTime.value = 60 / S.bpm * .75; clearInterval(timer); timer = setInterval(tick, 60); gain(); }, stop() { song = null; clearInterval(timer); gain(); } };
 }

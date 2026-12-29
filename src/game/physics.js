@@ -4,6 +4,7 @@
 // Машина: две оси, у каждой увод и круг трения. Мотоцикл: ложится в поворот, и поворачивает его наклон, а не руль.
 import { clamp, lerp, smooth, step, ease, angle } from './math.js';
 import { car } from './car.js';
+import { dent } from './damage.js';
 export const DT = 1 / 120, G = 9.81;
 
 export function makeState(spec, T, s = 0, d = 0) {
@@ -51,16 +52,16 @@ export function drive(o, input, T, dt = DT) {
 const tmp = {};
 
 /** Земля под колёсами: дорога уходит вниз быстрее, чем падает машина, значит она летит */
-function height(o, T, dt) {
+export function height(o, T, dt) {
   const i = o.i, j = (i + 1) % T.n, k = clamp(((o.x - T.x[i]) * T.tx[i] + (o.z - T.z[i]) * T.tz[i]) / T.step, -1, 1), y = k >= 0 ? lerp(T.y[i], T.y[j], k) : lerp(T.y[i], T.y[(i + T.n - 1) % T.n], -k), up = (o.vx * T.tx[i] + o.vz * T.tz[i]) * T.slope[i];
   if (o.air) { o.y += o.vy * dt; if (o.y <= y) { o.land = clamp((up - o.vy) / 5); o.air = false; o.y = y; o.vy = up; } } else if (o.y > y + .1 || o.vy - up > 1.3) { o.air = o.y > y + .04; if (!o.air) o.vy = up; } else { o.vy = up; o.y = y; }
   if (!o.air) o.y = y; o.ground = y; o.land = Math.max(0, o.land - dt * 3);
 }
 /** Стены вдоль дороги: гасят скорость поперёк, трут вдоль. Мотоцикл от сильного удара падает */
-function walls(o, T) {
+export function walls(o, T) {
   const lim = T.wall - o.spec.half[0]; o.scrape = 0; if (Math.abs(o.d) <= lim) return; const i = o.i, lx = T.tz[i], lz = -T.tx[i], d = (o.x - T.x[i]) * lx + (o.z - T.z[i]) * lz, side = Math.sign(d), over = Math.abs(d) - lim; if (over <= 0) return;
   o.x -= lx * side * over; o.z -= lz * side * over; o.d = side * lim; const vn = (o.vx * lx + o.vz * lz) * side; if (vn <= 0) return;
-  const bike = o.spec.kind === 'bike', vt = o.vx * T.tx[i] + o.vz * T.tz[i], rub = Math.min(Math.abs(vt), vn * .42 + .06); o.vx -= lx * side * vn * 1.22 + T.tx[i] * Math.sign(vt) * rub; o.vz -= lz * side * vn * 1.22 + T.tz[i] * Math.sign(vt) * rub; o.scrape = clamp(Math.abs(vt) / 30); if (vn > 2) o.hit = Math.max(o.hit, clamp(vn / 14));
+  const bike = o.spec.kind === 'bike', vt = o.vx * T.tx[i] + o.vz * T.tz[i], rub = Math.min(Math.abs(vt), vn * .42 + .06); o.vx -= lx * side * vn * 1.22 + T.tx[i] * Math.sign(vt) * rub; o.vz -= lz * side * vn * 1.22 + T.tz[i] * Math.sign(vt) * rub; o.scrape = clamp(Math.abs(vt) / 30); if (vn > 2) { o.hit = Math.max(o.hit, clamp(vn / 14)); dent(o, lx * side, lz * side, vn); }
   const way = Math.atan2(T.tx[i] * Math.sign(vt || 1), T.tz[i] * Math.sign(vt || 1)), turn = angle(way - o.h); if (Math.abs(turn) < 1.4) { o.h += turn * (vn > 2 ? .35 : .08); o.r *= .4; } if (bike) { o.lean *= .5; o.leanV = 0; if (vn > 8.5) crash(o); }
 }
 export function crash(o) { if (o.fall > 0) return; o.fall = 1e-6; o.hit = 1; o.leanV = 0; o.side = Math.sign(o.lean || o.d || 1); }
@@ -81,8 +82,8 @@ function gearbox(o, th, dt) {
 /** Столкновения: у машины три круга вдоль кузова, у мотоцикла два */
 const CIRCLES = { car: [[-1.3, .92], [0, .96], [1.3, .92]], bike: [[-.55, .42], [.55, .42]] };
 export function collide(A, B, onHit) {
-  const dx = B.x - A.x, dz = B.z - A.z; if (dx * dx + dz * dz > 30 || Math.abs(A.y - B.y) > 1.5 || A.safe > 0 || B.safe > 0) return false; let deep = 0, nx = 0, nz = 0;
-  for (const [a, ra] of CIRCLES[A.spec.kind]) for (const [b, rb] of CIRCLES[B.spec.kind]) { const x = dx + Math.sin(B.h) * b - Math.sin(A.h) * a, z = dz + Math.cos(B.h) * b - Math.cos(A.h) * a, l = Math.hypot(x, z) || 1e-4, p = ra + rb - l; if (p > deep) { deep = p; nx = x / l; nz = z / l; } }
+  const dx = B.x - A.x, dz = B.z - A.z; const far = 5.5 + (A.spec.circles ? A.spec.half[1] - 2 : 0) + (B.spec.circles ? B.spec.half[1] - 2 : 0); if (dx * dx + dz * dz > far * far || Math.abs(A.y - B.y) > 1.5 || A.safe > 0 || B.safe > 0) return false; let deep = 0, nx = 0, nz = 0;
+  for (const [a, ra] of A.spec.circles || CIRCLES[A.spec.kind]) for (const [b, rb] of B.spec.circles || CIRCLES[B.spec.kind]) { const x = dx + Math.sin(B.h) * b - Math.sin(A.h) * a, z = dz + Math.cos(B.h) * b - Math.cos(A.h) * a, l = Math.hypot(x, z) || 1e-4, p = ra + rb - l; if (p > deep) { deep = p; nx = x / l; nz = z / l; } }
   if (!deep) return false; const ma = A.spec.mass, mb = B.spec.mass, ka = mb / (ma + mb), kb = 1 - ka; A.x -= nx * deep * ka; A.z -= nz * deep * ka; B.x += nx * deep * kb; B.z += nz * deep * kb;
   const v = (B.vx - A.vx) * nx + (B.vz - A.vz) * nz; if (v < 0) { const j = -v * 1.25; for (const [o, k, s] of [[A, ka, -1], [B, kb, 1]]) { o.vx += nx * j * k * s; o.vz += nz * j * k * s; const kick = j * k; o.r += clamp(kick * .05, 0, .5) * Math.sign(nx * Math.cos(o.h) - nz * Math.sin(o.h)) * -s; if (kick > 1) o.hit = Math.max(o.hit, clamp(kick / 9)); if (o.spec.kind === 'bike' && kick > 7.5) crash(o); } if (onHit) onHit(A, B, -v); }
   return true;

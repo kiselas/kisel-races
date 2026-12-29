@@ -1,4 +1,5 @@
 // Гараж, пауза, итоги, настройки. Кнопки настоящие: по ним ходят и мышь, и Tab, и геймпад.
+import { FLOW } from '../game/traffic.js';
 import { el, clock, outline } from './dom.js';
 import { VEHICLES, COLORS } from '../game/vehicles.js';
 import { TRACKS, LAPS } from '../game/track.js';
@@ -37,8 +38,9 @@ export function garage(root, on) {
 export function options(root, { onQuality, onVolume, onClose, touch }) {
   const range = (key, label) => { const i = el('input', { type: 'range', min: 0, max: 1, step: .05, value: settings[key], 'aria-label': label, oninput: () => { settings[key] = +i.value; save(); onVolume(); } }); return el('label.row', {}, el('span', {}, label), i); };
   const list = [['auto', 'Сама'], ...Object.entries(QUALITY).map(([k, q]) => [k, q.name])], pics = el('div.choice', { role: 'group', 'aria-label': 'Картинка' }, list.map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String(settings.quality === k), onclick: e => { settings.quality = k; save(); pics.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); onQuality(); } }, t)));
+  const flows = el('div.choice', { role: 'group', 'aria-label': 'Поток машин' }, Object.entries(FLOW).map(([k, q]) => el('button', { type: 'button', 'aria-pressed': String(settings.flow === k), title: 'Со следующей гонки', onclick: e => { settings.flow = k; save(); flows.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, q.name)));
   const keys = [['↑ ↓ ← →  или  W A S D', 'газ, тормоз, руль'], ['Пробел', 'ручник'], ['Shift', 'форсаж'], ['C', 'камера'], ['B', 'взгляд назад'], ['R', 'вернуться на дорогу'], ['Esc', 'пауза'], ['M', 'звук']];
-  const box = el('div.screen.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Настройки' }, el('div.card', {}, el('h2', {}, 'Настройки'), el('div.row', {}, el('span', {}, 'Картинка'), pics), range('sound', 'Звуки'), range('music', 'Музыка'), touch ? el('p', {}, 'Газ держится сам. Слева руль, справа тормоз, ручник и форсаж.') : el('dl.keys', {}, keys.flatMap(([k, t]) => [el('dt', {}, k), el('dd', {}, t)])), el('p.dim', {}, 'Геймпад: стик, курки, A форсаж, X ручник, Y камера.'), el('button.go', { type: 'button', onclick: onClose }, 'Готово')));
+  const box = el('div.screen.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Настройки' }, el('div.card', {}, el('h2', {}, 'Настройки'), el('div.row', {}, el('span', {}, 'Картинка'), pics), el('div.row', {}, el('span', {}, 'Поток'), flows), range('sound', 'Звуки'), range('music', 'Музыка'), touch ? el('p', {}, 'Газ держится сам. Слева руль, справа тормоз, ручник и форсаж.') : el('dl.keys', {}, keys.flatMap(([k, t]) => [el('dt', {}, k), el('dd', {}, t)])), el('p.dim', {}, 'Геймпад: стик, курки, A форсаж, X ручник, Y камера.'), el('button.go', { type: 'button', onclick: onClose }, 'Готово')));
   root.append(box); return { box, free() { box.remove(); } };
 }
 
@@ -49,7 +51,7 @@ export function pause(root, { onGo, onAgain, onGarage, onSettings }) {
 
 const TITLES = ['Первое место', 'Второе место', 'Третье место'];
 export function results(root, race, rec, { onAgain, onGarage }) {
-  const me = race.me, table = el('table'), box = el('div.screen.finish', {}, el('div.board', {}, el('small', {}, TRACKS[race.T.id].name), el('h2', {}, TITLES[me.place - 1] || `${me.place}-е место`), el('p', {}, `${race.laps === LAPS ? 'Семь вёрст' : 'Заезд'} за ${clock(me.done)}. Лучший круг ${clock(me.best)}`, rec.race || rec.lap ? el('em', {}, rec.race ? 'Рекорд заезда' : 'Рекорд круга') : null), table, el('div.start', {}, el('button.quiet', { type: 'button', onclick: onGarage }, 'В гараж'), el('button.go', { type: 'button', onclick: onAgain }, 'Ещё раз'))));
+  const me = race.me, table = el('table'), Y = race.style, brave = el('div.tally', {}, el('p', {}, `Кураж ${Y.sum.toLocaleString('ru-RU')}`, rec.style ? el('em', {}, 'Рекорд') : null), el('ul.goals', {}, Y.goals.map(q => el(q.done ? 'li.done' : 'li', {}, q.line)))), box = el('div.screen.finish', {}, el('div.board', {}, el('small', {}, TRACKS[race.T.id].name), el('h2', {}, TITLES[me.place - 1] || `${me.place}-е место`), el('p', {}, `${race.laps === LAPS ? 'Семь вёрст' : 'Заезд'} за ${clock(me.done)}. Лучший круг ${clock(me.best)}`, rec.race || rec.lap ? el('em', {}, rec.race ? 'Рекорд заезда' : 'Рекорд круга') : null), brave, table, el('div.start', {}, el('button.quiet', { type: 'button', onclick: onGarage }, 'В гараж'), el('button.go', { type: 'button', onclick: onAgain }, 'Ещё раз'))));
   const show = () => { const first = race.order[0].done; table.replaceChildren(...race.order.map(q => el(q.me ? 'tr.me' : 'tr', {}, el('td', {}, String(q.place)), el('td', {}, el('i', { style: `--c:${q.color}` }), q.name), el('td', {}, VEHICLES[q.id].name), el('td', {}, q.done ? q.done === first ? clock(q.done) : `+${(q.done - first).toFixed(2).replace('.', ',')}` : 'едет'), el('td', {}, q.best ? clock(q.best) : '–')))); };
   root.append(box); show(); return { box, show, free() { box.remove(); } };
 }

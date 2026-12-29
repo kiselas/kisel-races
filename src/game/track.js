@@ -1,6 +1,6 @@
 // Трасса: осевая линия через каждый метр с небольшим, ширина, кривизна. Только числа, без графики.
 // Вдоль трассы идёт s (метры от черты), поперёк d (плюс влево по ходу).
-import { clamp, lerp, wrap } from './math.js';
+import { clamp, lerp, wrap, smooth } from './math.js';
 
 /** Семь вёрст в три круга: верста 1066,8 м */
 export const VERST = 1066.8, LAPS = 3, LAP = 7 * VERST / LAPS;
@@ -81,3 +81,5 @@ export function speedProfile(T, line, { grip, down = 0, power, mass, brake, drag
   for (let q = 0; q < 2 * N; q++) { const i = q % N, j = (q + 1) % N, a = Math.min(launch, power / mass / Math.max(4, v[i])) - drag * v[i] * v[i] / mass - g * T.slope[i]; v[j] = Math.min(v[j], Math.sqrt(Math.max(9, v[i] * v[i] + 2 * a * T.step))); }
   return v;
 }
+/** Лес: как земля уходит от края дороги. Плоская обочина, потом канавка */
+export const verge = d => -.03 - .1 * smooth((d - 5.6) / 2) - .3 * smooth((d - 9.8) / 1.6) + .16 * smooth((d - 11.8) / 1.6);

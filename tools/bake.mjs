@@ -19,9 +19,13 @@ export const MODELS = {
   hatch: { kind: 'car', from: 'car' },
   sportbike: { kind: 'bike', from: './drawings/sportbike.mjs' },
   classic: { kind: 'bike', from: './drawings/classic.mjs' },
+  // поток: игрок на них не ездит, самый подробный уровень им не нужен
+  sedan: { kind: 'car', from: './drawings/sedan.mjs', civil: true },
+  van: { kind: 'car', from: './drawings/van.mjs', civil: true },
+  bus: { kind: 'car', from: './drawings/bus.mjs', civil: true },
 };
 /** Сколько треугольников в каждом уровне: рядом, в кадре, вдали, на горизонте и для теней */
-const BUDGET = { car: [120000, 30000, 7500, 1800], bike: [130000, 34000, 8500, 2200] };
+const BUDGET = { car: [120000, 30000, 7500, 1800], bike: [130000, 34000, 8500, 2200], civil: [17000, 16000, 4800, 1300] };
 const LOOK = { // шероховатость, металл, лак
   paint: [.32, 0, 1], enamel: [.25, 0, 1], plastic: [.48, 0, 0], alloy: [.34, .85, 0], steel: [.32, 1, 0], chrome: [.12, 1, 0], glass: [.05, 0, 1], lens: [.12, 0, 1], lamp: [.3, 0, 0],
   rubber: [.85, 0, 0], leather: [.5, 0, 0], fabric: [.95, 0, 0], metal: [.45, .3, 0], gap: [1, 0, 0], print: [.5, 0, 0],
@@ -55,7 +59,7 @@ async function bake(name) {
   const keep = u8 => { const at = offset[where]; chunks[where].push(Buffer.from(u8)); offset[where] += u8.length; return [at, u8.length]; };
   /** Части с допуском err метров: мелочь, которой с этого расстояния не видно, выпадает целиком */
   const reduce = (it, err, far) => { if (it.size < err * 5 || far > 1 && it.fill) return new Uint32Array(0); const I = Uint32Array.from(it.m.index); if (!err) return I; it.PF ||= Float32Array.from(it.m.P); it.NF ||= Float32Array.from(it.m.N); return S.simplifyWithAttributes(I, it.PF, 3, it.NF, 3, [.35, .35, .35].map(v => v * Math.min(1, err * 80)), null, 0, err, ['ErrorAbsolute', 'Prune', ...(far ? ['Permissive'] : [])])[0]; };
-  const all = list.flatMap(g => g.items), lods = BUDGET[M.kind].map((want, far) => { let a = .00005, b = .08, best = null; for (let i = 0; i < 9; i++) { const m = Math.sqrt(a * b), R = all.map(it => reduce(it, m, far)), n = R.reduce((s, r) => s + r.length / 3, 0); if (n > want) a = m; else { b = m; best = { R, n, err: m }; } } if (!best) best = { R: all.map(it => reduce(it, b, far)), n: 0, err: b }; best.n = best.R.reduce((s, r) => s + r.length / 3, 0); return best; });
+  const all = list.flatMap(g => g.items), lods = BUDGET[M.civil ? 'civil' : M.kind].map((want, far) => { let a = .00005, b = .08, best = null; for (let i = 0; i < 9; i++) { const m = Math.sqrt(a * b), R = all.map(it => reduce(it, m, far)), n = R.reduce((s, r) => s + r.length / 3, 0); if (n > want) a = m; else { b = m; best = { R, n, err: m }; } } if (!best) best = { R: all.map(it => reduce(it, b, far)), n: 0, err: b }; best.n = best.R.reduce((s, r) => s + r.length / 3, 0); return best; });
   const out = list.map(g => ({ name: g.name, at: g.at.map(v => +v.toFixed(4)), r: +g.r.toFixed(4), lods: [] }));
   lods.forEach((L, level) => list.forEach((g, gi) => { where = level ? 0 : 1;
     const V = [], I = []; for (const it of g.items) { const R = L.R[all.indexOf(it)]; if (!R.length) continue; const map = new Map(), { P, N, iv } = it.m; for (const i of R) { let j = map.get(i); if (j === undefined) { j = V.length; map.set(i, j); const p = [P[i * 3] - g.at[0], P[i * 3 + 1] - g.at[1], P[i * 3 + 2] - g.at[2]]; V.push({ p, w: it.weight ? it.weight([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]) : 1, n: [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]], e: iv ? iv[i * 4 + 1] : .5, ao: iv ? iv[i * 4] : 1, it }); } I.push(j); } }
@@ -66,7 +70,7 @@ async function bake(name) {
     out[gi].lods.push({ v: unique, i: idx.length, wide, p: enc(Ps, 8), n: enc(Np, 4), c: enc(C, 4), m: enc(Mt, 4), x: keep(E.encodeIndexBuffer(new Uint8Array(ib.buffer, ib.byteOffset, ib.byteLength), idx.length, wide ? 4 : 2)) });
   }));
   const head = Buffer.from(JSON.stringify({ name, kind: M.kind, span, box: B.box, lights, plate, suit: joints[0], groups: out })), pad = Buffer.alloc((4 - (4 + head.length) % 4) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(head.length + pad.length);
-  const file = path.join(root, 'public/models', `${name}.bin`); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.concat([len, head, pad, ...chunks[0]])); fs.writeFileSync(file.replace('.bin', '.hi.bin'), Buffer.concat(chunks[1]));
+  const file = path.join(root, 'public/models', `${name}.bin`); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.concat([len, head, pad, ...chunks[0]])); if (!M.civil) fs.writeFileSync(file.replace('.bin', '.hi.bin'), Buffer.concat(chunks[1]));
   if (process.env.WHO) lods.forEach((L, k) => console.log(k, all.map((it, i) => [it.who, L.R[i].length / 3]).sort((a, b) => b[1] - a[1]).slice(0, 9).map(q => q.join(' ')).join(', ')));
   console.log(`${name}: ${lods.map(l => `${Math.round(l.n)} (${(l.err * 1000).toFixed(1)} мм)`).join(', ')}; ${Math.round(fs.statSync(file).size / 1024)} + ${Math.round(offset[1] / 1024)} КБ, ${((Date.now() - t0) / 1000).toFixed(0)} с`);
 }

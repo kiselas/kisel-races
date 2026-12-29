@@ -2,14 +2,16 @@
 import { el, text, clock, outline } from './dom.js';
 import { VERST } from '../game/track.js';
 import { placeAt } from '../game/moscow.js';
+import { HOLD } from '../game/style.js';
 import { clamp } from '../game/math.js';
 
 export function makeHud(root, race, { touch, best = 0, onPause } = {}) {
   const T = race.T, H = { root: el('div.hud') }, big = race.list.length;
   const place = el('b'), of = el('i', {}, `/${big}`), lap = el('b'), time = el('b'), last = el('b'), top = el('b'), rows = el('ol.rows'), left = el('span'), post = el('div.post', {}, el('i')), speed = el('b.speed'), gear = el('b.gear'), rpm = el('i'), boost = el('i'), spot = el('b.spot'), map = el('canvas.map', { width: 260, height: 260 }), call = el('div.call'), note = el('div.note'), wrong = el('div.wrong', {}, 'Не туда'), flash = el('div.edge'), drift = el('div.drift'), deg = el('b'), pts = el('span'); drift.append(deg, pts);
+  const brave = el('div.brave'), sum = el('b'), pot = el('b'), mult = el('i'), what = el('span'), left2 = el('i'), goals = el('ul.goals'); brave.append(el('div.sum', {}, el('small', {}, 'Кураж '), sum), el('div.pot', {}, pot, mult), what, el('div.fuse', {}, left2)); const marks = race.style.goals.map(q => { const li = el('li', {}, q.line); goals.append(li); return li; });
   H.root.append(
-    el('div.at.tl', {}, el('div.place', {}, place, of), rows),
-    el('div.at.tr', {}, el('div.time', {}, el('small', {}, 'Круг '), lap), el('div.now', {}, time), el('div.time', {}, el('small', {}, 'Прошлый '), last), el('div.time', {}, el('small', {}, 'Лучший '), top)),
+    el('div.at.tl', {}, el('div.place', {}, place, of), rows, goals),
+    el('div.at.tr', {}, el('div.time', {}, el('small', {}, 'Круг '), lap), el('div.now', {}, time), el('div.time', {}, el('small', {}, 'Прошлый '), last), el('div.time', {}, el('small', {}, 'Лучший '), top), brave),
     el('div.at.bl', {}, T.id === 'city' && spot, map),
     el('div.at.bc', {}, post, left),
     el('div.at.br', {}, el('div.dial', {}, speed, el('span', {}, 'км/ч'), gear), el('div.bar.rpm', {}, rpm), el('div.bar.boost', {}, boost), el('small', {}, 'Форсаж')),
@@ -21,6 +23,7 @@ export function makeHud(root, race, { touch, best = 0, onPause } = {}) {
   const drawMap = () => {
     g.clearRect(0, 0, S, S); g.lineJoin = 'round'; g.strokeStyle = 'rgba(6,7,11,.65)'; g.lineWidth = 15; g.stroke(path); g.strokeStyle = '#f2efe6'; g.lineWidth = 6; g.stroke(path);
     const s = px(at(T.x[0], T.z[0])), a = Math.atan2(-T.tx[0], -T.tz[0]); g.save(); g.translate(...s); g.rotate(-a); g.fillStyle = '#e8174b'; g.fillRect(-10, -2.5, 20, 5); g.restore();
+    for (const c of race.traffic.list) { const [x, y] = px(at(c.o.x, c.o.z)); g.fillStyle = 'rgba(6,7,11,.85)'; g.fillRect(x - 3.6, y - 3.6, 7.2, 7.2); g.fillStyle = '#ffb43a'; g.fillRect(x - 2, y - 2, 4, 4); }
     for (const q of [...race.list].sort((x, y) => x.me - y.me)) { const [x, y] = px(at(q.o.x, q.o.z)); g.beginPath(); g.arc(x, y, q.me ? 10 : 6.5, 0, 7); g.fillStyle = q.me ? '#e8174b' : q.color; g.fill(); g.lineWidth = q.me ? 3.5 : 2; g.strokeStyle = q.me ? '#fff' : 'rgba(6,7,11,.8)'; g.stroke(); }
   };
   let n = 0, noteT = 0, callT = 0;
@@ -31,7 +34,9 @@ export function makeHud(root, race, { touch, best = 0, onPause } = {}) {
     text(speed, String(Math.round(Math.abs(o.u) * 3.6))); text(gear, o.u < -.5 ? 'R' : String(o.gear)); rpm.style.transform = `scaleX(${clamp(o.rpm / o.spec.red).toFixed(3)})`; rpm.parentNode.classList.toggle('hot', o.rpm > o.spec.red * .92); boost.style.transform = `scaleX(${o.boost.toFixed(3)})`; boost.parentNode.classList.toggle('on', o.boosting);
     wrong.classList.toggle('on', me.wrong > .7); flash.style.opacity = o.boosting ? .8 : clamp(o.hit * 1.5);
     const D = race.drift, sl = D.on && D.metres > 3; drift.classList.toggle('on', sl); if (sl) { text(deg, `${Math.round(D.angle * 57.3)}°`); text(pts, `${Math.round(D.metres)} м боком`); drift.style.setProperty('--k', clamp(D.angle / .7).toFixed(2)); }
+    const Y = race.style, hot = Y.pot > 0; brave.classList.toggle('on', hot); if (hot) { text(pot, String(Math.round(Y.pot))); text(mult, `×${Y.mult}`); text(what, Y.label); left2.style.transform = `scaleX(${clamp(Y.left / HOLD).toFixed(3)})`; brave.style.setProperty('--k', clamp((Y.mult - 1) / 6).toFixed(2)); }
     if (n % 3 === 0) drawMap(); if (n % 5) return; if (T.id === 'city') text(spot, placeAt(o.s / T.length));
+    text(sum, Y.sum.toLocaleString('ru-RU')); marks.forEach((li, i) => { text(li, Y.goals[i].line); li.classList.toggle('done', Y.goals[i].done); });
     text(place, String(me.place)); text(lap, `${Math.min(race.laps, me.lap + 1)} из ${race.laps}`); text(time, clock(Math.max(0, (me.done || race.t) - (me.done ? 0 : me.from)), 1)); text(last, me.last ? clock(me.last) : '–'); text(top, me.best || best ? clock(Math.min(me.best || 1e9, best || 1e9)) : '–');
     const all = race.total, gone = clamp(me.p / all), rest = Math.max(0, all - me.p) / VERST; post.firstChild.style.clipPath = `inset(0 ${((1 - gone) * 100).toFixed(2)}% 0 0)`; text(left, rest < .02 ? 'Финиш' : `Осталось ${rest.toFixed(1).replace('.', ',')} версты`);
     const L = race.order, i0 = Math.max(0, Math.min(me.place - 3, L.length - 5)); lines.forEach((q, i) => { const e = L[i + i0], on = !!e && i < 5; q.li.hidden = !on; if (!on) return; text(q.n, String(e.place)); text(q.name, e.name); const d = e.p - me.p; text(q.gap, e.me ? '' : e.done ? 'финиш' : `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(0)} м`); q.li.classList.toggle('me', e.me); });

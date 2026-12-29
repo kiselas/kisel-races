@@ -149,15 +149,18 @@ float F=.04*pow(1.-sat(dot(nn,V)),4.);col+=mix(uHor,uZen,.4)*F+uSunC*sunVis(vP,n
 frag=vec4(fogged(col,vP),1.);}` });
 
 /** Машины и мотоциклы. Место вершины сжато в int16, вес позы гонщика едет в четвёртом числе */
-export const vehicle = () => material({ name: 'vehicle', uniforms: { uSpan: { value: 1 }, uPaint: { value: new T3.Vector3(.4, .02, .02) }, uPaint2: { value: new T3.Vector3(.8, .8, .78) }, uGlow: { value: new T3.Vector3(1, 1, 1) }, uPose: { value: new T3.Vector4() }, uSpin: { value: 0 }, uFlash: { value: 0 }, uMask: { value: .4 }, uSuit: { value: new T3.Vector3() } },
-  vertex: `in vec4 position,normal,color,look;uniform float uSpan;uniform vec4 uPose;out vec3 vP,vO;centroid out vec3 vN;centroid out vec4 vC;centroid out vec4 vL;flat out int vK;void main(){vec3 p=position.xyz*uSpan,n=normal.xyz;float w=position.w;
+export const vehicle = () => material({ name: 'vehicle', uniforms: { uSpan: { value: 1 }, uPaint: { value: new T3.Vector3(.4, .02, .02) }, uPaint2: { value: new T3.Vector3(.8, .8, .78) }, uGlow: { value: new T3.Vector3(1, 1, 1) }, uPose: { value: new T3.Vector4() }, uSpin: { value: 0 }, uFlash: { value: 0 }, uMask: { value: .4 }, uSuit: { value: new T3.Vector3() }, uBlink: { value: new T3.Vector2() }, uCabin: { value: 0 }, uDent: { value: Array.from({ length: 4 }, () => new T3.Vector4(0, 0, 0, 0)) } },
+  vertex: `in vec4 position,normal,color,look;uniform float uSpan;uniform vec4 uPose,uDent[4];out float vD;out vec3 vP,vO;centroid out vec3 vN;centroid out vec4 vC;centroid out vec4 vL;flat out int vK;void main(){vec3 p=position.xyz*uSpan,n=normal.xyz;float w=position.w;
+/* вмятины: металл уходит внутрь и мнётся складками */
+vD=0.;for(int i=0;i<4;i++){vec4 D=uDent[i];if(D.w<=0.)continue;vec3 v=p-D.xyz;v.y*=.75;float R=.42+D.w*1.7,k=exp(-dot(v,v)/(R*R));if(k<.02)continue;vec3 to=normalize(vec3(-D.x,-.12,-D.z));float f=sin(p.x*13.+p.y*21.+D.z*5.)*sin(p.z*17.-p.y*11.+D.x*7.);p+=to*D.w*k*(1.+.5*f);n=normalize(n+vec3(sin(p.y*19.+p.z*9.),cos(p.x*15.+p.z*13.),sin(p.x*17.-p.y*12.))*k*min(D.w*3.2,.55));vD=max(vD,k*min(1.,D.w*6.));}
 /* гонщик: свешивается внутрь поворота, приникает к баку, голова смотрит в поворот */
 if(uPose.w>0.){float k=w*w;p.x+=uPose.x*k;p.y-=(abs(uPose.x)*.32+uPose.y*.05)*k;p.z+=uPose.y*.07*k;float a=uPose.z*smoothstep(1.3,1.45,p.y)*k;vec2 c=vec2(uPose.x*k,.31);vec2 q=p.xz-c;p.xz=c+vec2(q.x*cos(a)+q.y*sin(a),-q.x*sin(a)+q.y*cos(a));n.xz=vec2(n.x*cos(a)+n.z*sin(a),-n.x*sin(a)+n.z*cos(a));}
 vO=position.xyz*uSpan;vec4 q=modelMatrix*vec4(p,1.);vP=q.xyz;vN=mat3(modelMatrix)*n;vC=color;vL=vec4(look.xyz,normal.w);vK=int(look.w*255.+.5);gl_Position=projectionMatrix*viewMatrix*q;}`,
-  fragment: `uniform vec3 uPaint,uPaint2,uGlow,uSuit;uniform float uSpin,uFlash,uMask;in vec3 vP,vO;centroid in vec3 vN;centroid in vec4 vC,vL;flat in int vK;
+  fragment: `uniform vec3 uPaint,uPaint2,uGlow,uSuit;uniform float uSpin,uFlash,uMask;uniform vec2 uBlink;uniform float uCabin;in float vD;in vec3 vP,vO;centroid in vec3 vN;centroid in vec4 vC,vL;flat in int vK;
 void main(){if(uPass==3){frag=vec4(0.);return;}if(uPass==1&&vP.y<.02)discard;vec3 n=normalize(vN),V=cameraPosition-vP;float far=length(V);V/=far;if(dot(n,V)<0.)n=normalize(n-V*dot(n,V)*1.02);float ao=vC.a*mix(vC.a,1.,vL.y*.7),r=vL.x,mt=vL.y,coat=vL.z;vec3 a=lin(vC.rgb);if(vK==4)a=uPaint;else if(vK==6)a=uPaint2;else if(vK==8){float x=abs(vO.x),e=max(far*.0011,.001);a=mix(uPaint2,uPaint,smoothstep(-e,e,.034-x)+smoothstep(-e,e,.0045-abs(x-.05)));}else if(vK==7){/* костюм: цветные плечи и бока, светлая полоса по спине, кант и швы */float x=abs(vO.x),y=vO.y-uSuit.y,e=max(far*.0011,.0012);
 #define ON(v) smoothstep(-e,e,v)
 float up=ON(y-.075-x*.22),sh=up*ON(x-.105-.3*(y-.1)),rib=up*ON(.012-abs(x-.105-.3*(y-.1))),flank=ON(x-.165+.25*abs(y+.12))*ON(.16-abs(y+.14)),mid=ON(.026+.05*smoothstep(-.1,.25,y)-x)*ON(y+.2);a=mix(a,uPaint,max(sh,flank));a=mix(a,uPaint2,max(rib,mid));float seam=ON(.003-abs(abs(y+.02)-.055))*(1.-max(max(sh,mid),rib));a*=1.-.5*seam;r=mix(r,.38,max(sh,rib));a*=.86+.3*fine(vO.xy*2.3+vO.z);}
+if(vD>.02){/* содранная краска */float s=smoothstep(.62,.9,fine(vO.zy*vec2(.7,5.))+vD*.42)*smoothstep(.05,.4,vD);if(vK==4)a=mix(a,vec3(.2,.2,.21),s*.8);r=mix(r,.6,min(1.,vD*.8));coat*=1.-vD*.7;}
 float dust=smoothstep(.55,.1,vO.y)*(1.-ao*.5)*(.4+.6*nz(vO.zy*.31+vO.x*.2))*(vK==4?.55:.25)*(1.-uWet*.6);a=mix(a,vec3(.1,.085,.07),dust);r=mix(r,.8,dust*.7);coat*=1.-dust*.6;a*=mix(.45,1.,ao);
 vec3 cn=n;float bead=0.;
 #if DETAIL>0
@@ -178,9 +181,10 @@ float nv=sat(dot(n,V)),f=pow(1.-nv,5.);
 vec3 hd=normalize(vec3(sin(vP.z*.11)*.4,1.,cos(vP.x*.09)*.4));sp+=L*(ggx(n,V,hd,max(r,.16))*mix(vec3(.05),a,mt)*.6);vec3 sd=normalize(vec3(cameraPosition.x-vP.x,2.2,cameraPosition.z-vP.z)+cross(V,vec3(0.,3.,0.)));sp+=L*ggx(n,V,sd,max(r,.2))*mix(vec3(.05),a,mt)*.3;
 #endif
 if(uPass==0){vec3 e=textureLod(tEnv,R2,clamp(r*6.5,0.,6.)).rgb*uEnvK;e*=mix(1.,.25,low);sp+=e*(mix(vec3(.04+.5*f*(1.-r)),a,mt)+(vK==4?a*.55*(.35+.65*nv):vec3(0.)))*ao;if(coat>.1){vec3 k=textureLod(tEnv,R,.25).rgb*uEnvK*mix(1.,.3,low);sp+=k*(.05+.95*f)*coat*mix(.5,1.,ao);}}else sp+=mix(uGnd,uHor,sat(R2.y+.4))*(.1+mt*.6);
-vec3 c=a*(1.-mt)*(vK==4?.8:1.)*dif+sp;
-if(vK==1)c+=uGlow.x*vec3(1.,.96,.88)*(4.+22.*pow(nv,3.));else if(vK==3)c+=uGlow.x*vec3(.8,.92,1.)*5.;else if(vK==2)c+=vec3(1.,.03,.02)*(uGlow.y*(.35+.65*(.5+.5*sin(vO.x*210.)))+.02);
-c+=vec3(.5,.8,1.)*uFlash;frag=vec4(fogged(c,vP),uMask);}` });
+vec3 c=a*(1.-mt)*(vK==4?.8:1.)*dif+sp;float ok=1.-smoothstep(.3,.6,vD);
+if(vK==1)c+=ok*uGlow.x*vec3(1.,.96,.88)*(4.+22.*pow(nv,3.));else if(vK==3)c+=ok*uGlow.x*vec3(.8,.92,1.)*5.;else if(vK==2)c+=ok*vec3(1.,.03,.02)*(uGlow.y*(.35+.65*(.5+.5*sin(vO.x*210.)))+.02);
+if(vK==5&&uCabin>0.){/* салон: свет с потолка, головы и плечи пассажиров, поручни */float side=step(.5,abs(n.x)),u=mix(vO.x,vO.z,side)/.78,i=floor(u),h=h12(vec2(i,sign(vO.x)*side*3.+7.)),y=vO.y-1.36-h*.16;vec2 q=vec2((fract(u)-.5-(h-.5)*.3)*.78,y);float man=step(.42,h)*max(smoothstep(.13,.1,length(q*vec2(1.15,.9))),smoothstep(.24,.2,abs(q.x)+max(0.,(q.y+.16))*.9)*step(q.y,-.1));float bar=smoothstep(.03,.015,abs(fract(vO.z/1.9)-.5)*1.9)*side;c+=vec3(1.,.83,.56)*uCabin*mix(.18,1.,smoothstep(1.,2.25,vO.y))*(1.-.86*man)*(1.-.5*bar)*(.75+.25*nv);}
+if(vK>0&&vK<4)c+=vec3(1.,.4,.02)*7.*(vO.x>0.?uBlink.x:uBlink.y);c+=vec3(.5,.8,1.)*uFlash;frag=vec4(fogged(c,vP),uMask);}` });
 
 export const sky = () => material({ name: 'sky', side: T3.BackSide, depthWrite: false, vertex: `in vec3 position;out vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
   fragment: `in vec3 vD;void main(){vec3 d=normalize(vD);if(uPass==1&&d.y<0.)d.y=-d.y;vec3 c=air(d);
